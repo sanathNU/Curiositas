@@ -24,6 +24,9 @@ const isFile = (p) => p.startsWith(root + path.sep) && fs.existsSync(p) && fs.st
 http.createServer(async (q, res) => {
   const url = decodeURIComponent(q.url.split('?')[0]);
   if (url === '/' || url === '/index.html') return send(res, 'text/html', homepageHtml(discoverScenes()));
+  // pages/<name>.html at /<name>/ (the how-it-works explainer)
+  const page = /^\/([a-z-]+)\/?$/.exec(url), pageFile = page && path.join(root, 'pages', `${page[1]}.html`);
+  if (page && isFile(pageFile)) return sendFile(res, pageFile);
 
   const [name, ...rest] = url.slice(1).split('/');
   if (scenes.includes(name)) {
