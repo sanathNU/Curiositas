@@ -115,6 +115,22 @@ resize, rotation, or a move to a monitor with a different pixel ratio.
 | `temple-south` | South Indian temple: gopuram towers, ghats, Nandi, pushkarini | 9:16 | 5.4 × 10.8 px |
 | `torii` | Senbon torii: vermilion gates and stone lanterns down a cliff to the sea | 9:16 | 5.4 × 10.8 px |
 | `picture` | Any picture drawn as glyphs (default: Venice waterfront at sunset) | the image's own | 6 × 12 image px |
+| `donut` | Object: a glazed doughnut tumbling in the dark, after donut.c | 1:1 (1080×1080) | 7.2 × 14.4 px |
+| `teapot` | Object: the Utah teapot on a turntable, steam from the spout | 1:1 (1080×1080) | 7.2 × 14.4 px |
+
+### Objects
+
+`engine/objects.js` points the engine at one thing in a dark room: `runObject()` takes the same
+config as `runDiorama()`, with a closer camera, a backdrop that draws no glyphs (class 0) and a softer
+focus band. `shadeGLSL(k)` gives glyph rules the twelve-character ramp of Andy Sloane's
+[donut.c](https://www.a1k0n.net/2011/07/20/donut-math.html), `.,-~:;=!*#$@`, picked by luminance:
+`i = min(11, ⌊12·k·L⌋)`.
+
+- **Donut**: a torus, plus an icing sheet built as its own surface (the top of the tube down to a
+  wavy, dripping edge) and 240 instanced sprinkles lying on it. It rolls and spins like donut.c's,
+  and its camera sweep is shortened (`duration: 12`) so the whole scene loops every 24 s.
+- **Teapot**: three.js's `TeapotGeometry`, Newell's 1975 Bézier patches (public domain), on a
+  walnut plinth, turning twice a loop, with steam puffs (`drifters`) rising from the spout tip.
 
 ### Pictures
 
@@ -201,6 +217,9 @@ small float texture, and the screen step stamps glyph shapes from an atlas into 
 cols×rows texture already *is* a text frame, one texel per character. Reading it back puts a scene
 in the terminal, either live or from a bake:
 
+The homepage's *In your terminal* tab plays a recorded donut (`assets/term/donut.dio.gz`, 84 × 42,
+24 s at 10 fps, 1 MB) as real text in a `<pre>`, unpacked in the page with `DecompressionStream`.
+
 ```bash
 node tools/play.mjs torii --live           # the engine itself, sized to the terminal, with keys
 node tools/bake.mjs torii                  # → baked/torii.dio.gz, one 48 s loop at 12 fps
@@ -275,9 +294,11 @@ ascii-dioramas/
     controls.js   orbit and zoom gestures, hidden menu, keys, video recording
     run.js        runDiorama: renderer, lights, camera sweep, creature, URL flags, loop
     picture.js    runPicture: a photo as the source, colour-based surface classes, default glyph rules
+    objects.js    runObject: a single object in a dark room; the donut.c shading ramp
     depth-browser.js  depth estimation in the page (Transformers.js, Depth Anything V2 Small)
     bake.js       ?bake: reads the cell target back as text cells for the terminal
   scenes/<name>/main.js   one scene: land, paint, props, glyph rules, config
+  pages/how-it-works.html  the explainer at /how-it-works/: the rendering and its maths in plain words
   site.mjs        scene list, homepage and scene page HTML, bundling (shared by the two below)
   serve.mjs       dev server
   build.mjs       static build into dist/ (used by the Pages workflow)
@@ -291,6 +312,7 @@ ascii-dioramas/
     tex/*.jpg        ground textures (Poly Haven)
     pictures/*.jpg   test pictures for /picture/ (and *.depth.png depth maps)
     thumbs/*.jpg     homepage thumbnails
+    term/donut.dio.gz  the homepage's terminal recording (tools/bake.mjs)
 ```
 
 ## Writing a scene
@@ -402,8 +424,10 @@ online, in particular the work by
 (Three.js → glyph shader → tilt-shift) comes from a shared Claude Code skill
 template; these scenes build on it with different subjects and props.
 
-The terminal bake was inspired by [ascii-magic-art](https://github.com/kailashsr38/ascii-magic-art)
-(no code is taken from it). It is worth a browse on its own: 734 animated pieces in 24
+The terminal mode was inspired by [ascii-magic-art](https://github.com/kailashsr38/ascii-magic-art)
+by Kailash ([@kailashsr38](https://github.com/kailashsr38)), who makes ASCII art for a living at
+[ASCII Magic](https://www.ascii-magic.com) and still put the whole library out for free under MIT.
+Respect. No code is taken from it, but it is worth a browse on its own: 734 animated pieces in 24
 categories, from landscapes (Hampi, Varanasi, a mangrove creek with a tiger) to working terminal
 UIs, explainers and spinning solids, all restylable as halftone dots, binary or dither, and
 playable with `npx ascii-magic-art`.
