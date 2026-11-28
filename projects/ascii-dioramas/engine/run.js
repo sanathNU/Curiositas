@@ -8,6 +8,7 @@ import { parseRes, layout, frameCamera } from './display.js';
 import { Q, TIERS, setTier, detectTier, governor } from './quality.js';
 import { mountTitle } from './title.js';
 import { mountMusic } from './music.js';
+import { bakeApi, bakeGrid } from './bake.js';
 
 /**
  * URL flags, the same for every scene:
@@ -20,13 +21,15 @@ import { mountMusic } from './music.js';
  *   ?ui=off              hide the menu button (keys and camera gestures still work)
  *   ?sound=on|off        start the scene's music on the first click or key, or leave it out entirely
  *   ?q=high|mid|low      fix the quality tier (see quality.js) instead of picking it from the device
+ *   ?bake=<cols>         terminal bake (tools/bake.mjs): a glyph grid that many columns wide, the loop
+ *                        paused, and window.dioBake to draw frames and read their cells (see bake.js)
  */
 export function readFlags(search = location.search) {
   const q = new URLSearchParams(search), t = q.get('t');
   return {
     fox: q.get('fox') || 'walk', tilt: q.get('tilt') !== 'off', view: q.get('view') || 'glyphs', res: q.get('res'),
     title: q.get('title') !== 'off', ui: q.get('ui') !== 'off', sound: q.get('sound'), q: q.get('q'),
-    freeze: t !== null && t !== '' && Number.isFinite(+t) ? +t : null,
+    freeze: t !== null && t !== '' && Number.isFinite(+t) ? +t : null, bake: Math.max(0, Math.round(+q.get('bake') || 0)),
   };
 }
 
@@ -102,8 +105,12 @@ export async function runDiorama(cfg) {
   const { size: frame, grid, duration = 24 } = cfg, flags = readFlags();
   const forced = parseRes(flags.res, frame);
   // live viewer state, changed by the menu, keys and camera gestures (controls.js)
-  const state = { view: Math.max(0, VIEWS.indexOf(flags.view)), tilt: flags.tilt, paused: flags.freeze !== null, orbit: { yaw: 0, el: 0, zoom: 1 } };
-  let L = layout({ frame, grid, forced });
+  const state = { view: Math.max(0, VIEWS.indexOf(flags.view)), tilt: flags.tilt, paused: flags.freeze !== null || !!flags.bake, orbit: { yaw: 0, el: 0, zoom: 1 } };
+  const relayout = () => {
+    const l = layout({ frame, grid, forced });
+    return flags.bake ? { ...l, ...bakeGrid(flags.bake, [l.w, l.h], [frame[0] / grid[0], frame[1] / grid[1]]) } : l;
+  };
+  let L = relayout();
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
@@ -129,7 +136,8 @@ export async function runDiorama(cfg) {
   // cells: one texel per glyph cell (cell step output); art: the glyph image the tilt pass blurs.
   const rtOpts = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter };
   const rt = new THREE.WebGLRenderTarget(1, 1, { ...rtOpts, type: THREE.HalfFloatType });
-  const cells = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  // a baked frame is read back on the CPU, and float is the readable format everywhere
+  const cells = new THREE.WebGLRenderTarget(1, 1, { type: flags.bake ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   const art = new THREE.WebGLRenderTarget(1, 1, { ...rtOpts, depthBuffer: false });
   const vtx = `in vec3 position; in vec2 uv; out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`;
   const grid2 = new THREE.Vector2();
@@ -189,7 +197,7 @@ export async function runDiorama(cfg) {
     if (forced) return;
     const k = screenKey();
     if (k !== seenKey) { seenKey = k; seenAt = now; }
-    else if (k !== shownKey && now - seenAt > 150) { shownKey = k; L = layout({ frame, grid }); apply(); }
+    else if (k !== shownKey && now - seenAt > 150) { shownKey = k; L = relayout(); apply(); }
   }
 
   let shownView = state.view, frameNo = 0;
@@ -231,4 +239,10 @@ export async function runDiorama(cfg) {
     drawFrame(clock, state.paused ? 0 : dt);
   };
   requestAnimationFrame(loop);
+
+  if (flags.bake) window.dioBake = bakeApi({
+    renderer, cells, glyphs: cfg.glyphs, tilt: cfg.tilt, loop: 2 * duration, // the camera sweeps out and back
+    grid: () => ({ cols: L.cols, rows: L.rows }),
+    draw: (t, dt) => { state.view = 0; state.tilt = false; clock = t; drawFrame(t, dt); },
+  });
 }
