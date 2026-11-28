@@ -42,7 +42,7 @@ that scene's bundle. Space pauses. `node serve.mjs 5175` picks another port;
 | `?ui=off` | hide the menu button (keys and camera gestures still work) |
 | `?sound=on` / `?sound=off` | start the music on the first click or key, or leave it out entirely |
 | `?q=high` / `mid` / `low` | fix the quality tier instead of picking it from the device (see below) |
-| `?bake=160` | terminal bake: a glyph grid 160 columns wide, the loop paused, `window.dioBake` exposed (see [In the terminal](#in-the-terminal)) |
+| `?bake=160` | terminal mode: a glyph grid 160 columns wide, the loop paused, `window.dioBake` exposed for `tools/bake.mjs` and `tools/play.mjs --live` (see [In the terminal](#in-the-terminal)) |
 
 Combine them: `/summit/?fox=still&tilt=off&t=8`.
 
@@ -198,11 +198,13 @@ it runs the same model in the page through
 
 The glyph pass never produces text: the cell step writes each cell's glyph index and colour into a
 small float texture, and the screen step stamps glyph shapes from an atlas into pixels. But that
-cols×rows texture already *is* a text frame, one texel per character. Baking reads it back:
+cols×rows texture already *is* a text frame, one texel per character. Reading it back puts a scene
+in the terminal, either live or from a bake:
 
 ```bash
+node tools/play.mjs torii --live           # the engine itself, sized to the terminal, with keys
 node tools/bake.mjs torii                  # → baked/torii.dio.gz, one 48 s loop at 12 fps
-node tools/play.mjs torii                  # plays it in 24-bit colour; any key stops it
+node tools/play.mjs torii                  # plays the bake; any key stops it
 ```
 
 | Cell texel | Terminal cell |
@@ -216,18 +218,23 @@ node tools/play.mjs torii                  # plays it in 24-bit colour; any key 
   pauses the loop and switches the cell target to 32-bit float so it can be read back on the CPU.
   It then draws each frame at `t = i / fps` and reads its cells. Everything moves as a function of
   time, so the frames form a seamless loop. Drawing about 600 frames takes 5 s on this laptop,
-compressing them about 10 s more. The file is
-  a JSON header line followed by each frame XORed with the previous one, gzipped: about 10 MB per
-  48 s loop at 160×45.
-- **Playing** (`tools/play.mjs`) needs only Node. A frame larger than the terminal is cropped
+  compressing them about 10 s more. The file is a JSON header line followed by each frame XORed
+  with the previous one, gzipped: about 10 MB per 48 s loop at 160×45.
+- **Live** (`--live`) opens the same page and asks for each frame as it goes, on the wall clock,
+  so nothing is recorded, and pausing, orbiting and zooming act on the running scene. The grid is sized to the terminal, with its last row kept for a status line, and follows
+  resizes. Keys reach the engine's own orbit state: `←` `→` orbit, `↑` `↓` raise or lower the
+  camera, `+` `−` zoom, `0` reset, `Space` pause, `t` tilt fade, `q` quit. It runs at 24 fps by
+  default (`--fps=`); on this laptop it holds 60 fps at 220×59 cells. It needs Chrome, and starts
+  in about 2 s.
+- **Playing** (`tools/play.mjs`) needs only Node for a bake. A frame larger than the terminal is cropped
   around the focus band. Tilt-shift can't blur characters, so outside the band each glyph's ink
   fades toward its background colour instead, which reads as the same shallow focus.
   `--tilt=off`, `--speed=2`, `--seconds=5`, and `--frame=8` (one still, for a MOTD). Output that
   isn't a terminal, or `NO_COLOR`, gets a plain still.
 - Options: `--cols=110 --res=1440x1440` for the square harbour, `--fps`, `--seconds` for a
   shorter loop, `--q=mid`. The bake starts its own dev server unless `--base=<url>` is given.
-- Lost on the way: the blur itself, music, and orbiting by hand. Kept: the scene's own
-  class-aware glyphs, colour, wind, the walking fox and the camera sweep.
+- Lost on the way: the blur itself and the music; a bake also loses orbiting. Kept: the scene's
+  own class-aware glyphs, colour, wind, the walking fox and the camera sweep.
 
 ### Compared with ascii-magic-art
 
@@ -276,8 +283,9 @@ ascii-dioramas/
   build.mjs       static build into dist/ (used by the Pages workflow)
   tools/depth.py  bakes a depth map for a picture (Depth Anything V2 Small)
   tools/bake.mjs  bakes a scene into terminal frames (baked/<scene>.dio.gz, git-ignored)
-  tools/play.mjs  plays a bake in the terminal
-  tools/cdp.mjs   headless Chrome over the DevTools protocol (bake.mjs, thumbs.mjs)
+  tools/play.mjs  plays a bake in the terminal, or the engine live (--live)
+  tools/scene.mjs opens a scene with ?bake in headless Chrome (bake.mjs, play.mjs --live)
+  tools/cdp.mjs   headless Chrome over the DevTools protocol (scene.mjs, thumbs.mjs)
   assets/
     models/Fox.glb   animated fox
     tex/*.jpg        ground textures (Poly Haven)

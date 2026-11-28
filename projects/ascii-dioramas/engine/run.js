@@ -103,7 +103,7 @@ export async function runDiorama(cfg) {
   // `size` is the frame the scene was composed for and `grid` its glyph density there;
   // the actual render size follows the screen (see display.js).
   const { size: frame, grid, duration = 24 } = cfg, flags = readFlags();
-  const forced = parseRes(flags.res, frame);
+  let forced = parseRes(flags.res, frame); // a live terminal (bake.js) changes it on resize
   // live viewer state, changed by the menu, keys and camera gestures (controls.js)
   const state = { view: Math.max(0, VIEWS.indexOf(flags.view)), tilt: flags.tilt, paused: flags.freeze !== null || !!flags.bake, orbit: { yaw: 0, el: 0, zoom: 1 } };
   const relayout = () => {
@@ -241,8 +241,9 @@ export async function runDiorama(cfg) {
   requestAnimationFrame(loop);
 
   if (flags.bake) window.dioBake = bakeApi({
-    renderer, cells, glyphs: cfg.glyphs, tilt: cfg.tilt, loop: 2 * duration, // the camera sweeps out and back
+    renderer, cells, glyphs: cfg.glyphs, tilt: cfg.tilt, loop: 2 * duration, orbit: state.orbit, // the camera sweeps out and back
     grid: () => ({ cols: L.cols, rows: L.rows }),
+    resize: (cols, w, h) => { flags.bake = cols; forced = { size: [w, h], profile: 'desktop', name: 'bake' }; L = relayout(); apply(); },
     draw: (t, dt) => { state.view = 0; state.tilt = false; clock = t; drawFrame(t, dt); },
   });
 }
