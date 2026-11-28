@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { once } from 'node:events';
 import { root, openScene } from './scene.mjs';
 
 const args = process.argv.slice(2);
@@ -40,7 +41,9 @@ function fadeRows(rows, tilt, on) {
 
 /**
  * Cells (7 bytes each: glyph, ink rgb, background rgb) as terminal text, cropped or centred into
- * termCols × termRows. Colour codes are written only where the colour changes.
+ * termCols × termRows. Colours keep 6 bits a channel (no visible banding) so neighbouring cells
+ * share codes more often, and a code is written only where the colour changes; a blank cell has no
+ * ink, so it never needs one. About half the bytes of writing every colour exactly.
  */
 function render(c, { cols, rows, glyph, tilt, fade }, termCols, termRows) {
   const w = Math.min(cols, termCols), h = Math.min(rows, termRows);
@@ -53,24 +56,42 @@ function render(c, { cols, rows, glyph, tilt, fade }, termCols, termRows) {
     const f = fade[y];
     for (let x = x0; x < x0 + w; x++) {
       const o = (y * cols + x) * 7;
+      const ch = glyph[c[o]] ?? ' ';
       if (color) {
-        const b = `${c[o + 4]};${c[o + 5]};${c[o + 6]}`;
-        const k = `${Math.round(c[o + 1] + (c[o + 4] - c[o + 1]) * f)};${Math.round(c[o + 2] + (c[o + 5] - c[o + 2]) * f)};${Math.round(c[o + 3] + (c[o + 6] - c[o + 3]) * f)}`;
+        const b = `${c[o + 4] & 0xfc};${c[o + 5] & 0xfc};${c[o + 6] & 0xfc}`;
         if (b !== bg) { line += `\x1b[48;2;${b}m`; bg = b; }
-        if (k !== fg) { line += `\x1b[38;2;${k}m`; fg = k; }
+        if (ch !== ' ') {
+          const k = `${ink(c[o + 1], c[o + 4], f)};${ink(c[o + 2], c[o + 5], f)};${ink(c[o + 3], c[o + 6], f)}`;
+          if (k !== fg) { line += `\x1b[38;2;${k}m`; fg = k; }
+        }
       }
-      line += glyph[c[o]] ?? ' ';
+      line += ch;
     }
     lines.push(line + (color ? '\x1b[0m' : ''));
   }
   return lines.join(animate ? '' : '\n');
 }
 
-/** Alternate screen, hidden cursor, raw keys; `onKey(str)` for each key press. Returns restore(). */
+const ink = (fg, bg, f) => Math.round(fg + (bg - fg) * f) & 0xfc;
+
+/**
+ * Alternate screen, hidden cursor, raw keys; `onKey(str)` for each key press. Returns restore().
+ * Auto-wrap is off while playing: a line drawn for a wider terminal than the one it lands in
+ * (a pane split mid-frame) is clipped at the edge instead of spilling onto the rows below.
+ */
 function takeTerminal(onKey) {
-  out.write('\x1b[?1049h\x1b[?25l\x1b[2J');
+  out.write('\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J');
   if (process.stdin.isTTY) { process.stdin.setRawMode(true); process.stdin.resume(); process.stdin.on('data', (d) => onKey(d.toString())); }
-  return () => { out.write('\x1b[0m\x1b[?25h\x1b[?1049l'); process.stdin.setRawMode?.(false); process.stdin.pause(); };
+  return () => { out.write('\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l'); process.stdin.setRawMode?.(false); process.stdin.pause(); };
+}
+
+/**
+ * Draw one frame as a synchronized update (terminals that support it show it all at once, others
+ * ignore the codes), then wait until the terminal has taken it. Without the wait, a terminal slower
+ * than the frame rate queues frames, lags behind the keys, and draws stale sizes after a resize.
+ */
+async function paint(s) {
+  if (!out.write(`\x1b[?2026h${s}\x1b[?2026l`)) await once(out, 'drain');
 }
 
 if ('live' in opt) await playLive(name);
@@ -101,16 +122,17 @@ function playFile(name) {
   const restore = takeTerminal(() => stop());
   const stop = () => { restore(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
-  out.on('resize', () => out.write('\x1b[0m\x1b[2J'));
+  let shown = -1, busy = false;
+  out.on('resize', () => { out.write('\x1b[0m\x1b[2J'); shown = -1; });
   const speed = +(opt.speed || 1), start = performance.now();
-  let shown = -1;
-  setInterval(() => {
+  setInterval(async () => {
     const ms = performance.now() - start;
     if (ms > limit) return stop();
     const i = Math.floor(ms / 1000 * fps * speed) % n;
-    if (i === shown) return;
-    shown = i;
-    out.write(render(frames[i], grid, out.columns, out.rows));
+    if (i === shown || busy) return; // a slow terminal skips frames rather than queueing them
+    shown = i; busy = true;
+    await paint(render(frames[i], grid, out.columns, out.rows));
+    busy = false;
   }, 1000 / (fps * speed) / 2);
 }
 
@@ -161,7 +183,7 @@ async function playLive(scene) {
       if (ui.paused && !ui.dirty) { await new Promise(r => setTimeout(r, 30)); continue; }
       ui.dirty = false;
       const cells = Buffer.from(await page.evaluate(`dioBake.frame(${t}, ${Math.min(.1, dt)})`), 'base64');
-      if (cells.length === grid.cols * grid.rows * 7) out.write(render(cells, grid, out.columns, out.rows - 1) + status(shown));
+      if (cells.length === grid.cols * grid.rows * 7 && !ui.resized) await paint(render(cells, grid, out.columns, out.rows - 1) + status(shown));
       count++;
       if (now - tick > 1000) { shown = Math.round(count * 1000 / (now - tick)); count = 0; tick = now; }
       const wait = 1000 / fps - (performance.now() - now);
