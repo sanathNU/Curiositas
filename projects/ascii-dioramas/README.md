@@ -42,6 +42,7 @@ that scene's bundle. Space pauses. `node serve.mjs 5175` picks another port;
 | `?ui=off` | hide the menu button (keys and camera gestures still work) |
 | `?sound=on` / `?sound=off` | start the music on the first click or key, or leave it out entirely |
 | `?q=high` / `mid` / `low` | fix the quality tier instead of picking it from the device (see below) |
+| `?bake=160` | terminal mode: a glyph grid 160 columns wide, the loop paused, `window.dioBake` exposed for `tools/bake.mjs` and `tools/play.mjs --live` (see [In the terminal](#in-the-terminal)) |
 
 Combine them: `/summit/?fox=still&tilt=off&t=8`.
 
@@ -114,6 +115,22 @@ resize, rotation, or a move to a monitor with a different pixel ratio.
 | `temple-south` | South Indian temple: gopuram towers, ghats, Nandi, pushkarini | 9:16 | 5.4 × 10.8 px |
 | `torii` | Senbon torii: vermilion gates and stone lanterns down a cliff to the sea | 9:16 | 5.4 × 10.8 px |
 | `picture` | Any picture drawn as glyphs (default: Venice waterfront at sunset) | the image's own | 6 × 12 image px |
+| `donut` | Object: a glazed doughnut tumbling in the dark, after donut.c | 1:1 (1080×1080) | 7.2 × 14.4 px |
+| `teapot` | Object: the Utah teapot on a turntable, steam from the spout | 1:1 (1080×1080) | 7.2 × 14.4 px |
+
+### Objects
+
+`engine/objects.js` points the engine at one thing in a dark room: `runObject()` takes the same
+config as `runDiorama()`, with a closer camera, a backdrop that draws no glyphs (class 0) and a softer
+focus band. `shadeGLSL(k)` gives glyph rules the twelve-character ramp of Andy Sloane's
+[donut.c](https://www.a1k0n.net/2011/07/20/donut-math.html), `.,-~:;=!*#$@`, picked by luminance:
+`i = min(11, ⌊12·k·L⌋)`.
+
+- **Donut**: a torus, plus an icing sheet built as its own surface (the top of the tube down to a
+  wavy, dripping edge) and 240 instanced sprinkles lying on it. It rolls and spins like donut.c's,
+  and its camera sweep is shortened (`duration: 12`) so the whole scene loops every 24 s.
+- **Teapot**: three.js's `TeapotGeometry`, Newell's 1975 Bézier patches (public domain), on a
+  walnut plinth, turning twice a loop, with steam puffs (`drifters`) rising from the spout tip.
 
 ### Pictures
 
@@ -193,6 +210,73 @@ it runs the same model in the page through
   the `low` quality tier, where each estimate stays the viewer's choice. The
   relief's grid is 360, 240 or 160 segments wide on the high, mid and low tiers.
 
+## In the terminal
+
+The glyph pass never produces text: the cell step writes each cell's glyph index and colour into a
+small float texture, and the screen step stamps glyph shapes from an atlas into pixels. But that
+cols×rows texture already *is* a text frame, one texel per character. Reading it back puts a scene
+in the terminal, either live or from a bake:
+
+The homepage's *In your terminal* tab plays a recorded donut (`assets/term/donut.dio.gz`, 84 × 42,
+24 s at 10 fps, 1 MB) as real text in a `<pre>`, unpacked in the page with `DecompressionStream`.
+
+```bash
+node tools/play.mjs torii --live           # the engine itself, sized to the terminal, with keys
+node tools/bake.mjs torii                  # → baked/torii.dio.gz, one 48 s loop at 12 fps
+node tools/play.mjs torii                  # plays the bake; any key stops it
+```
+
+| Cell texel | Terminal cell |
+|---|---|
+| `floor(a)` | the character, `GLYPHS[i]` (`—` becomes `─`) |
+| `rgb` | foreground, `ESC[38;2;r;g;bm` |
+| `rgb` scaled by the background strength `fract(a)` | background, `ESC[48;2;r;g;bm` |
+
+- **Baking** (`tools/bake.mjs`, `engine/bake.js`) opens the scene in headless Chrome with
+  `?bake=<cols>&res=<WxH>`, which sizes the glyph grid for a terminal (cells are 1:2 in both),
+  pauses the loop and switches the cell target to 32-bit float so it can be read back on the CPU.
+  It then draws each frame at `t = i / fps` and reads its cells. Everything moves as a function of
+  time, so the frames form a seamless loop. Drawing about 600 frames takes 5 s on this laptop,
+  compressing them about 10 s more. The file is a JSON header line followed by each frame XORed
+  with the previous one, gzipped: about 10 MB per 48 s loop at 160×45.
+- **Live** (`--live`) opens the same page and asks for each frame as it goes, on the wall clock,
+  so nothing is recorded, and pausing, orbiting and zooming act on the running scene. The grid is sized to the terminal, with its last row kept for a status line, and follows
+  resizes. Keys reach the engine's own orbit state: `←` `→` orbit, `↑` `↓` raise or lower the
+  camera, `+` `−` zoom, `0` reset, `Space` pause, `t` tilt fade, `q` quit. It runs at 24 fps by
+  default (`--fps=`); on this laptop it holds 60 fps at 220×59 cells. It needs Chrome, and starts
+  in about 2 s.
+- **Playing** (`tools/play.mjs`) needs only Node for a bake. A frame larger than the terminal is cropped
+  around the focus band. Tilt-shift can't blur characters, so outside the band each glyph's ink
+  fades toward its background colour instead, which reads as the same shallow focus.
+  `--tilt=off`, `--speed=2`, `--seconds=5`, and `--frame=8` (one still, for a MOTD). Output that
+  isn't a terminal, or `NO_COLOR`, gets a plain still.
+- Options: `--cols=110 --res=1440x1440` for the square harbour, `--fps`, `--seconds` for a
+  shorter loop, `--q=mid`. The bake starts its own dev server unless `--base=<url>` is given.
+- Lost on the way: the blur itself and the music; a bake also loses orbiting. Kept: the scene's
+  own class-aware glyphs, colour, wind, the walking fox and the camera sweep.
+
+### Compared with ascii-magic-art
+
+[ascii-magic-art](https://github.com/kailashsr38/ascii-magic-art) (MIT, 734 pieces) is
+terminal-first from the start, and it prompted this bake. The two are close to opposites:
+
+| | ASCII Dioramas | ascii-magic-art |
+|---|---|---|
+| Where the image comes from | a 3D scene in Three.js (terrain, instanced grass, lights, shadows, a skinned fox), or a photo made into a relief with estimated depth | `draw(t)` writes characters into a grid, or paints a 192×108 RGB canvas by hand that is then encoded to glyphs |
+| Where it runs | GPU fragment shaders (WebGL2) | plain JS, the same in Node and the browser, no dependencies |
+| A frame is | pixels; the text exists only inside a texture | `{ text, color }` strings, colour characters keyed into a per-piece palette |
+| Choosing a glyph | the surface class written by the material, plus luminance, edge direction and wind, through per-scene GLSL rules | the author's choice, or a palette colour plus a `▁…█` level for painted scenes |
+| Depth, camera, lens | real depth, a sweeping perspective camera, tilt-shift blur | none; a fixed frame |
+| Colour | from the lit render, per cell | a palette fitted per scene (median cut) |
+| Restyling | none | "looks": each glyph's ink coverage measured once in Menlo, any character set sorted by it, every piece redrawn as dots, binary, blocks or dither |
+| Delivery | a full-screen page, video recording, now a terminal bake | `<ascii-art>` element, `npx` terminal player, PNG/GIF/video |
+| Scale | 6 scenes on a 1.4k-line engine | 734 short pieces on about 1.7k lines of library and runtime |
+
+In short: theirs is a large library of flat frames written by hand, ours a few 3D worlds whose text
+is a by-product of rendering. The bake keeps our rendering and borrows their delivery: the text
+comes out of the GPU once and then plays anywhere. Their measured-ink looks would carry over too,
+as an alternative to our class rules.
+
 ## Project structure
 
 ```
@@ -210,17 +294,25 @@ ascii-dioramas/
     controls.js   orbit and zoom gestures, hidden menu, keys, video recording
     run.js        runDiorama: renderer, lights, camera sweep, creature, URL flags, loop
     picture.js    runPicture: a photo as the source, colour-based surface classes, default glyph rules
+    objects.js    runObject: a single object in a dark room; the donut.c shading ramp
     depth-browser.js  depth estimation in the page (Transformers.js, Depth Anything V2 Small)
+    bake.js       ?bake: reads the cell target back as text cells for the terminal
   scenes/<name>/main.js   one scene: land, paint, props, glyph rules, config
+  pages/how-it-works.html  the explainer at /how-it-works/: the rendering and its maths in plain words
   site.mjs        scene list, homepage and scene page HTML, bundling (shared by the two below)
   serve.mjs       dev server
   build.mjs       static build into dist/ (used by the Pages workflow)
   tools/depth.py  bakes a depth map for a picture (Depth Anything V2 Small)
+  tools/bake.mjs  bakes a scene into terminal frames (baked/<scene>.dio.gz, git-ignored)
+  tools/play.mjs  plays a bake in the terminal, or the engine live (--live)
+  tools/scene.mjs opens a scene with ?bake in headless Chrome (bake.mjs, play.mjs --live)
+  tools/cdp.mjs   headless Chrome over the DevTools protocol (scene.mjs, thumbs.mjs)
   assets/
     models/Fox.glb   animated fox
     tex/*.jpg        ground textures (Poly Haven)
     pictures/*.jpg   test pictures for /picture/ (and *.depth.png depth maps)
     thumbs/*.jpg     homepage thumbnails
+    term/donut.dio.gz  the homepage's terminal recording (tools/bake.mjs)
 ```
 
 ## Writing a scene
@@ -331,6 +423,14 @@ online, in particular the work by
 ([repo](https://github.com/JDhruv14/ascii-diorama)). The rendering technique
 (Three.js → glyph shader → tilt-shift) comes from a shared Claude Code skill
 template; these scenes build on it with different subjects and props.
+
+The terminal mode was inspired by [ascii-magic-art](https://github.com/kailashsr38/ascii-magic-art)
+by Kailash ([@kailashsr38](https://github.com/kailashsr38)), who makes ASCII art for a living at
+[ASCII Magic](https://www.ascii-magic.com) and still put the whole library out for free under MIT.
+Respect. No code is taken from it, but it is worth a browse on its own: 734 animated pieces in 24
+categories, from landscapes (Hampi, Varanasi, a mangrove creek with a tiger) to working terminal
+UIs, explainers and spinning solids, all restylable as halftone dots, binary or dither, and
+playable with `npx ascii-magic-art`.
 
 ## Assets and licences
 

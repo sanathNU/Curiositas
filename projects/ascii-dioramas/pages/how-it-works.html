@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How It Works · ASCII Dioramas</title>
+<meta name="description" content="How the ASCII Dioramas turn a 3D scene into coloured characters with a tilt-shift blur, in plain words, with the maths folded away.">
+<style>
+  :root {
+    --bg: #fff; --fg: #111; --muted: #5c5c5c; --rule: #b8b8b8; --faint: #f2f2f2; --fill: #e6e6e6; --mid: #8a8a8a;
+    --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, "TeX Gyre Pagella", Georgia, serif;
+    --sans: "Gill Sans", "Gill Sans MT", "Seravek", Calibri, sans-serif;
+    --mono: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #141414; --fg: #e8e8e8; --muted: #a0a0a0; --rule: #555; --faint: #1d1d1d; --fill: #2a2a2a; --mid: #8a8a8a; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --bg: #141414; --fg: #e8e8e8; --muted: #a0a0a0; --rule: #555; --faint: #1d1d1d; --fill: #2a2a2a; --mid: #8a8a8a; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  mjx-container, mjx-container *, mjx-container *::before, mjx-container *::after { box-sizing: content-box; }
+  html { background: var(--bg); }
+  body { margin: 0 auto; max-width: 760px; padding: 1.6rem 16px 4rem; background: var(--bg); color: var(--fg);
+    font: 19px/1.6 var(--serif); font-variant-numeric: oldstyle-nums; hyphens: auto; -webkit-hyphens: auto; text-align: left; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 2px; }
+  a:hover { text-decoration-color: var(--fg); }
+  nav.top { display: flex; justify-content: space-between; align-items: center; font: 13px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
+  nav.top a { text-decoration: none; }
+  nav.top a:hover { text-decoration: underline; }
+  #theme { font: 13px var(--sans); letter-spacing: .08em; background: none; border: 1px solid var(--rule); color: var(--muted); border-radius: 3px; padding: .2rem .5rem; cursor: pointer; }
+  header.title { text-align: center; margin: 2.2rem 0 1.4rem; }
+  h1 { font-weight: 400; font-size: 2.3rem; line-height: 1.15; margin: 0 0 .4rem; }
+  .tags, .desc { font-style: italic; color: var(--muted); margin: .15rem 0; }
+  .meta { font-size: .8rem; color: var(--muted); margin-top: .5rem; font-variant-caps: small-caps; letter-spacing: .03em; }
+  .opening { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1rem; margin: 1.5rem 0; }
+  @media (max-width: 640px) { .opening { grid-template-columns: 1fr; } }
+  .box { border: 1px solid var(--rule); border-radius: 4px; padding: .7rem .9rem; font-size: .92rem; }
+  .box h2 { font: 400 .85rem var(--serif); font-variant-caps: small-caps; letter-spacing: .06em; margin: 0 0 .3rem; border: 0; padding: 0; }
+  .toc ol { margin: 0; padding-left: 1.4rem; }
+  .toc li { margin: .1rem 0; }
+  .toc a { text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .box p { margin: .35rem 0; }
+  blockquote.epigraph { margin: 1.8rem 2.5rem; font-style: italic; color: var(--muted); }
+  blockquote.epigraph cite { display: block; text-align: right; font-style: normal; font-size: .85rem; margin-top: .3rem; }
+  h2 { font-weight: 400; font-style: italic; font-size: 1.45rem; margin: 2.6rem 0 .8rem; padding-bottom: .2rem; border-bottom: 1px solid var(--rule); }
+  h3 { font-weight: 400; font-style: italic; font-size: 1.15rem; margin: 1.6rem 0 .4rem; }
+  p { margin: .75rem 0; }
+  code, kbd { font-family: var(--mono); font-size: .8em; }
+  .glyphs { font-family: var(--mono); font-size: .9em; letter-spacing: .08em; background: var(--faint); padding: .05rem .3rem; border-radius: 2px; white-space: nowrap; }
+  figure { margin: 1.6rem 0; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: .86rem; color: var(--muted); margin-top: .5rem; }
+  figcaption .n { font-variant-caps: small-caps; color: var(--fg); letter-spacing: .03em; }
+  .fig text { font-family: var(--serif); fill: var(--fg); }
+  .fig .lbl { font-size: 13px; }
+  .fig .sm { font-size: 11px; fill: var(--muted); }
+  .fig .mono { font-family: var(--mono); }
+  .fig .s-fg { stroke: var(--fg); fill: none; stroke-width: 1; }
+  .fig .s-mid { stroke: var(--mid); fill: none; stroke-width: .8; }
+  .fig .s-rule { stroke: var(--rule); fill: none; stroke-width: .6; }
+  .fig .f-fill { fill: var(--fill); }
+  .fig .f-faint { fill: var(--faint); }
+  .fig .f-fg { fill: var(--fg); }
+  .fig .f-mid { fill: var(--mid); }
+  .fig .f-bg { fill: var(--bg); }
+  details { border-left: 1px solid var(--rule); padding: .1rem 0 .1rem 1rem; margin: 1rem 0; }
+  details summary { cursor: pointer; font-variant-caps: small-caps; letter-spacing: .04em; color: var(--muted); }
+  details[open] summary { margin-bottom: .4rem; }
+  .callout { border-left: 2px solid var(--fg); padding: .1rem 0 .1rem 1rem; margin: 1.2rem 0; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 1rem 0; border-top: 2px solid var(--fg); border-bottom: 2px solid var(--fg); }
+  th { font-weight: 400; font-variant-caps: small-caps; letter-spacing: .04em; text-align: left; border-bottom: 1px solid var(--fg); padding: .35rem .5rem; }
+  td { padding: .3rem .5rem; vertical-align: top; }
+  tbody tr:nth-child(even) { background: var(--faint); }
+  .try { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; margin: 1rem 0; }
+  .try input { flex: 1 1 220px; accent-color: var(--fg); }
+  .try .big { font: 54px/1 var(--mono); width: 1.4em; height: 1.4em; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: 4px; }
+  .try .read { font-size: .9rem; color: var(--muted); min-width: 9rem; }
+  .ramp { font-family: var(--mono); letter-spacing: .5em; font-size: 1.2rem; }
+  .ramp b { font-weight: 400; background: var(--fg); color: var(--bg); }
+  footer { margin-top: 3rem; padding-top: .6rem; border-top: 1px solid var(--rule); font-size: .85rem; color: var(--muted); }
+  @media (max-width: 520px) { body { font-size: 17.5px; } h1 { font-size: 1.9rem; } blockquote.epigraph { margin: 1.4rem 1rem; } }
+</style>
+<script>
+  // theme: auto / light / dark, remembered per browser
+  (function () {
+    var KEY = "curiositas-theme", root = document.documentElement;
+    try { var s = localStorage.getItem(KEY); if (s === "light" || s === "dark") root.dataset.theme = s; } catch (_) {}
+    window.cycleTheme = function (b) {
+      var order = ["auto", "light", "dark"], cur = root.dataset.theme || "auto", next = order[(order.indexOf(cur) + 1) % 3];
+      if (next === "auto") delete root.dataset.theme; else root.dataset.theme = next;
+      try { next === "auto" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, next); } catch (_) {}
+      b.textContent = next;
+    };
+  })();
+  window.MathJax = { output: { font: 'mathjax-pagella' }, tex: { inlineMath: [['\\(', '\\)']] } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-chtml.js"></script>
+</head>
+<body>
+<nav class="top">
+  <a href="../">ASCII Dioramas</a>
+  <span><a href="https://github.com/sanathNU/Curiositas">Curiositas</a> &nbsp;
+  <button id="theme" type="button" onclick="cycleTheme(this)" title="Theme: auto, light, dark">auto</button></span>
+</nav>
+
+<header class="title">
+  <h1>How the Dioramas Work</h1>
+  <p class="tags">graphics · shaders · typography · terminals</p>
+  <p class="desc">From a little 3D world to a screen full of coloured characters, in plain words.</p>
+  <p class="meta">28 November 2026 · status: describes the engine as it is · certainty: it is the code, explained</p>
+</header>
+
+<div class="opening">
+  <div class="box toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#idea">The idea in one picture</a></li>
+      <li><a href="#small">Render small on purpose</a></li>
+      <li><a href="#choose">Choosing a character</a>
+        <ol><li><a href="#class">What is it?</a></li><li><a href="#bright">How bright?</a></li><li><a href="#edges">Which way?</a></li><li><a href="#ramp">Shading with ink</a></li></ol></li>
+      <li><a href="#stamp">Stamping the glyphs</a></li>
+      <li><a href="#tilt">Why it looks tiny</a></li>
+      <li><a href="#time">Everything is a function of time</a></li>
+      <li><a href="#pictures">Photographs, and depth</a></li>
+      <li><a href="#terminal">In a terminal</a></li>
+      <li><a href="#credits">Where the ideas came from</a></li>
+    </ol>
+  </div>
+  <div class="box">
+    <h2>Abstract</h2>
+    <p>Each diorama is an ordinary 3D scene: land, grass, trees, water, a fox. It is rendered very
+    small, about four by eight pixels for every character on screen. A shader then looks at each
+    character-sized cell and asks three questions: what surface is this, how bright is it, and is
+    there an edge running through it? The answers pick one character, coloured with the cell's own
+    colour. Finally the top and bottom of the picture are blurred, the way a photograph of a model
+    railway is, and the brain reads the whole thing as a miniature.</p>
+    <p>The maths is light. Where there is some, it is folded away under <em>the maths</em>.</p>
+  </div>
+</div>
+
+<blockquote class="epigraph">Undoubtedly philosophers are in the right, when they tell us that nothing is great or little otherwise than by comparison.
+<cite>Jonathan Swift, <em>Gulliver's Travels</em> (1726), part II, chapter I</cite></blockquote>
+
+<h2 id="idea">1. The idea in one picture</h2>
+<p>There are four steps, and every frame goes through all of them, sixty times a second on a good
+computer.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 210" role="img" aria-label="Four panels: a 3D scene, a small blocky render, a grid of characters, and the same grid blurred at top and bottom.">
+  <!-- 1 scene -->
+  <rect x="8" y="20" width="150" height="150" class="f-faint s-rule"/>
+  <path d="M8 130 Q50 95 90 112 T158 100 L158 170 L8 170Z" class="f-fill s-mid"/>
+  <path d="M45 118 l10 -26 l10 26z M95 112 l9 -22 l9 22z" class="f-mid"/>
+  <rect x="120" y="92" width="16" height="14" class="s-fg f-bg"/><path d="M117 92 l11 -9 l11 9" class="s-fg"/>
+  <text x="83" y="192" text-anchor="middle" class="lbl">1. a 3D scene</text>
+  <!-- arrow -->
+  <path d="M164 95 h18 m-5 -4 l5 4 l-5 4" class="s-fg"/>
+  <!-- 2 small render -->
+  <g transform="translate(190,20)">
+    <rect width="150" height="150" class="f-faint s-rule"/>
+    <g class="f-fill">
+      <rect x="0" y="105" width="150" height="45"/><rect x="0" y="90" width="30" height="15"/><rect x="45" y="85" width="40" height="20"/><rect x="100" y="80" width="50" height="25"/>
+    </g>
+    <g class="f-mid"><rect x="40" y="75" width="15" height="25"/><rect x="85" y="70" width="15" height="30"/></g>
+    <rect x="115" y="70" width="15" height="15" class="f-bg s-fg"/>
+    <g class="s-rule"><path d="M0 15h150M0 30h150M0 45h150M0 60h150M0 75h150M0 90h150M0 105h150M0 120h150M0 135h150"/><path d="M15 0v150M30 0v150M45 0v150M60 0v150M75 0v150M90 0v150M105 0v150M120 0v150M135 0v150"/></g>
+  </g>
+  <text x="265" y="192" text-anchor="middle" class="lbl">2. rendered tiny</text>
+  <path d="M346 95 h18 m-5 -4 l5 4 l-5 4" class="s-fg"/>
+  <!-- 3 characters -->
+  <g transform="translate(372,20)">
+    <rect width="150" height="150" class="f-faint s-rule"/>
+    <text class="mono" font-size="12" x="4" y="30">  .  .   .    .</text>
+    <text class="mono" font-size="12" x="4" y="58">       .     .</text>
+    <text class="mono" font-size="12" x="4" y="86">   /\   /\  [#]</text>
+    <text class="mono" font-size="12" x="4" y="104">~~/||\~/||\~~|~~</text>
+    <text class="mono" font-size="12" x="4" y="122">,;;;;:::;;;;;:,,</text>
+    <text class="mono" font-size="12" x="4" y="140">|/|\|/|\|/|\|/|</text>
+  </g>
+  <text x="447" y="192" text-anchor="middle" class="lbl">3. one character a cell</text>
+  <path d="M528 95 h18 m-5 -4 l5 4 l-5 4" class="s-fg"/>
+  <!-- 4 tilt-shift -->
+  <g transform="translate(554,20)">
+    <defs><filter id="bl"><feGaussianBlur stdDeviation="2.2"/></filter><clipPath id="cp"><rect width="150" height="150"/></clipPath></defs>
+    <rect width="150" height="150" class="f-faint s-rule"/>
+    <g clip-path="url(#cp)">
+      <g filter="url(#bl)"><text class="mono" font-size="12" x="4" y="30">  .  .   .    .</text><text class="mono" font-size="12" x="4" y="58">       .     .</text><text class="mono" font-size="12" x="4" y="140">|/|\|/|\|/|\|/|</text></g>
+      <text class="mono" font-size="12" x="4" y="86">   /\   /\  [#]</text>
+      <text class="mono" font-size="12" x="4" y="104">~~/||\~/||\~~|~~</text>
+      <g filter="url(#bl)" opacity=".8"><text class="mono" font-size="12" x="4" y="122">,;;;;:::;;;;;:,,</text></g>
+    </g>
+    <path d="M-4 70 h6 M-4 110 h6" class="s-fg"/>
+  </g>
+  <text x="629" y="192" text-anchor="middle" class="lbl">4. blur top and bottom</text>
+</svg>
+<figcaption><span class="n">Figure 1.</span> The whole pipeline. Steps 2 and 3 happen in one GPU
+shader per cell; step 4 is a second shader over the finished picture.</figcaption>
+</figure>
+
+<p>Nothing here is new on its own. Drawing pictures with characters is older than computer screens,
+and blurring a photograph to fake a miniature is a long-standing photography trick. The fun is in
+putting them together, and in choosing each character by what the surface <em>is</em>, not only
+how bright it is.</p>
+
+<h2 id="small">2. Render small on purpose</h2>
+<p>A character on screen covers a cell of about 5 × 11 pixels. Whatever is drawn inside that cell,
+only one character comes out, so rendering the 3D scene at full screen resolution would be wasted
+work. Instead the scene is rendered into a small hidden image with just a few pixels per cell: 4 × 8
+on a fast machine, down to 2 × 4 on a slow one.</p>
+<p>The cell's colour is then the average of its few pixels. The GPU can average for free: when it
+builds <em>mipmaps</em>, half-size, quarter-size and smaller copies of an image, each pixel of a
+smaller copy is the average of a block of the larger one. Reading from the right level gives the
+average of one whole cell in a single lookup.</p>
+<details><summary>the maths</summary>
+<p>If a cell is \(n\) pixels wide in the hidden render, the mip level whose pixels are cell-sized is</p>
+\[ \text{level} = \log_2 n, \]
+<p>because each level halves the width: level 0 is full size, level 1 half, level 2 a quarter.
+With 4 pixels a cell, level 2 has one pixel per cell. The engine adds 0.05 to stay on the safe side
+of the boundary.</p>
+</details>
+
+<h2 id="choose">3. Choosing a character</h2>
+<p>This is the heart of it. For every cell, one small program runs (the <em>cell step</em>) and
+answers three questions.</p>
+
+<h3 id="class">3.1 What is it?</h3>
+<p>Every material in a scene is tagged with a number, its <em>surface class</em>: 1 for grass, 2 for
+leaves, 9 for sea, and so on. Colour images have a fourth channel, alpha, normally used for
+transparency. The scenes use no transparency at all, so alpha is free, and the class number is written
+into it. The cell step reads it back and knows whether it is looking at grass or stone or water.</p>
+<p>That is why the same brightness can come out as <span class="glyphs">|</span> on grass,
+<span class="glyphs">~</span> on water and <span class="glyphs">#</span> on a wall. Each scene has a
+short list of <em>rules</em>, one per class.</p>
+
+<table>
+<thead><tr><th>Surface</th><th>Dark</th><th>Middle</th><th>Bright</th><th>Extra</th></tr></thead>
+<tbody>
+<tr><td>sand</td><td><span class="glyphs">:</span></td><td><span class="glyphs">;</span></td><td><span class="glyphs">=</span></td><td></td></tr>
+<tr><td>sea</td><td><span class="glyphs">-</span></td><td><span class="glyphs">~</span></td><td><span class="glyphs">=</span></td><td>wind chooses between <span class="glyphs">-</span> and <span class="glyphs">~</span></td></tr>
+<tr><td>wood</td><td><span class="glyphs">:</span></td><td><span class="glyphs">|</span></td><td><span class="glyphs">#</span></td><td>edges become <span class="glyphs">| \ — /</span></td></tr>
+<tr><td>foam</td><td><span class="glyphs">*</span></td><td><span class="glyphs">%</span></td><td><span class="glyphs">#</span></td><td></td></tr>
+</tbody>
+</table>
+<p style="font-size:.85rem;color:var(--muted)">A few of the rules of the Torii scene, slightly simplified.</p>
+
+<h3 id="bright">3.2 How bright?</h3>
+<p>Brightness here is <em>luminance</em>: how light a colour looks to us, not how much light it has.
+Green looks much brighter than blue at the same strength, so the three channels are weighted.
+Before that, the raw render is <em>graded</em>, gently squashed so that very bright light doesn't
+blow out, and given the usual screen curve.</p>
+<details><summary>the maths</summary>
+<p>For a colour \((R, G, B)\) between 0 and 1, the engine uses</p>
+\[ L = 0.25\,R + 0.6\,G + 0.15\,B. \]
+<p>(The broadcast standard is \(0.21R + 0.72G + 0.07B\); these weights are a little kinder to reds
+and blues, which matter in sunsets.) The grading before it, per channel:</p>
+\[ c \;\leftarrow\; \frac{c}{1 + 0.12\,c}, \qquad c \;\leftarrow\; c^{1/2.2}, \]
+<p>the first squeezing highlights so that a value of 5 doesn't read as 5 times white, the second the
+standard screen gamma. Half of an S-curve, \(c^2(3 - 2c)\), is then mixed in for contrast.</p>
+</details>
+
+<h3 id="edges">3.3 Which way does it run?</h3>
+<p>Outlines make a drawing readable. The cell step compares the brightness of the cells to its left
+and right, and above and below. A big difference means an edge passes through. The <em>direction</em>
+of the difference says which way the edge runs, and it is rounded to one of four characters:
+<span class="glyphs">|</span>, <span class="glyphs">\</span>, <span class="glyphs">—</span>, <span class="glyphs">/</span>.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 200" role="img" aria-label="Left: a cell with brighter neighbours on its right, arrow pointing right, giving a vertical bar. Right: a circle cut into four pairs of sectors labelled with the four edge characters.">
+  <g transform="translate(40,30)">
+    <rect x="0" y="50" width="40" height="40" class="f-mid s-rule"/>
+    <rect x="40" y="50" width="40" height="40" class="f-fill s-fg"/>
+    <rect x="80" y="50" width="40" height="40" class="f-faint s-rule"/>
+    <rect x="40" y="10" width="40" height="40" class="f-fill s-rule"/>
+    <rect x="40" y="90" width="40" height="40" class="f-fill s-rule"/>
+    <text x="20" y="75" text-anchor="middle" class="sm">dark</text>
+    <text x="100" y="75" text-anchor="middle" class="sm">light</text>
+    <path d="M28 145 h66 m-6 -4 l6 4 l-6 4" class="s-fg"/>
+    <text x="60" y="165" text-anchor="middle" class="sm">brightness rises to the right</text>
+    <text x="175" y="80" class="lbl">⇒ the edge runs up and down:</text>
+    <text x="370" y="82" class="mono" font-size="22">|</text>
+  </g>
+  <g transform="translate(560,100)">
+    <circle r="70" class="s-rule"/>
+    <path d="M0 0 L64.7 26.8 M0 0 L26.8 64.7 M0 0 L-26.8 64.7 M0 0 L-64.7 26.8 M0 0 L-64.7 -26.8 M0 0 L-26.8 -64.7 M0 0 L26.8 -64.7 M0 0 L64.7 -26.8" class="s-rule"/>
+    <text x="54" y="5" class="mono" font-size="15" text-anchor="middle">|</text><text x="-54" y="5" class="mono" font-size="15" text-anchor="middle">|</text>
+    <text x="38" y="-32" class="mono" font-size="15" text-anchor="middle">\</text><text x="-38" y="44" class="mono" font-size="15" text-anchor="middle">\</text>
+    <text x="0" y="-48" class="mono" font-size="15" text-anchor="middle">—</text><text x="0" y="60" class="mono" font-size="15" text-anchor="middle">—</text>
+    <text x="-38" y="-32" class="mono" font-size="15" text-anchor="middle">/</text><text x="38" y="44" class="mono" font-size="15" text-anchor="middle">/</text>
+    <text x="0" y="92" text-anchor="middle" class="sm">direction of change → character</text>
+  </g>
+</svg>
+<figcaption><span class="n">Figure 2.</span> An edge runs across the direction in which brightness
+changes. Directions are sorted into four 45° slices; opposite slices give the same character.</figcaption>
+</figure>
+
+<details><summary>the maths</summary>
+<p>With \(L_{x\pm1}\) and \(L_{y\pm1}\) the neighbours' luminance, the change across the cell is
+the vector</p>
+\[ \mathbf g = \big(L_{x+1} - L_{x-1},\; 0.55\,(L_{y+1} - L_{y-1})\big). \]
+<p>The vertical part is scaled down because cells are twice as tall as they are wide. Its length
+\(|\mathbf g|\) says how strong the edge is, and its angle \(\theta = \operatorname{atan2}(g_y, g_x)\)
+which way. An edge and its reverse look the same, so the angle is folded into half a turn and cut
+into four:</p>
+\[ i = \left\lfloor \frac{(\theta + \pi/8) \bmod \pi}{\pi/4} \right\rfloor \in \{0,1,2,3\}
+\;\mapsto\; |,\ \backslash,\ —,\ / . \]
+<p>A rule then says, for example, “on wood, if \(|\mathbf g| > 0.1\), draw the edge character”.</p>
+</details>
+
+<h3 id="ramp">3.4 Shading with ink</h3>
+<p>Some characters cover more of their cell than others: a <span class="glyphs">.</span> is a speck,
+a <span class="glyphs">@</span> is nearly a blob. Line them up by how much ink they use and you have a
+<em>ramp</em>, from dark to light on a dark screen. The single objects use the one from Andy Sloane's
+famous <a href="https://www.a1k0n.net/2011/07/20/donut-math.html">donut.c</a>:</p>
+<p class="ramp" id="ramp-show">.,-~:;=!*#$@</p>
+<div class="try">
+  <input id="try-l" type="range" min="0" max="1" step="0.01" value="0.45" aria-label="Brightness">
+  <span class="big" id="try-g" aria-live="polite">;</span>
+  <span class="read" id="try-r">L = 0.45</span>
+</div>
+<p style="font-size:.85rem;color:var(--muted)">Drag to change a cell's brightness and see the character it gets.</p>
+<details><summary>the maths</summary>
+<p>With twelve characters, a cell of brightness \(L\) takes character number</p>
+\[ i = \min\big(11,\ \lfloor 12 \cdot k L \rfloor\big), \]
+<p>counting from 0. The factor \(k\) (1.2 by default) lets a dim scene still reach the darkest
+characters. <a href="https://github.com/kailashsr38/ascii-magic-art">ascii-magic-art</a> goes a step
+further: it measures how much ink each character really leaves in the font, once, by drawing it and
+counting pixels, so that any set of characters can be sorted into a ramp automatically.</p>
+</details>
+
+<h2 id="stamp">4. Stamping the glyphs</h2>
+<p>The cell step produces a tiny image with one pixel per cell, about 200 × 180 of them. Each pixel
+holds a colour and a character number. A second program, the <em>screen step</em>, runs for every
+real screen pixel. It works out which cell the pixel is in and where inside the cell, then looks up
+that spot in an <em>atlas</em>: a strip of every character, drawn once in bold Menlo when the page
+loads. If the spot is ink, the pixel gets the cell's colour. If not, it gets a dim, blurred copy of
+the scene, so even the gaps between characters carry a little colour.</p>
+<p>Splitting the work this way matters. The questions in section 3 are asked once per cell, a few
+tens of thousands of times a frame, instead of once per screen pixel, millions of times.</p>
+<details><summary>the packing trick</summary>
+<p>The cell image stores the character number and the background strength \(b\) together in alpha,
+as \(\text{index} + \operatorname{round}(64b)/64\). The whole part is the character, the fraction the
+background. It is exact in a half-precision float, so nothing is lost.</p>
+</details>
+
+<h2 id="tilt">5. Why it looks tiny</h2>
+<p>A camera focused on something close, a model house on a table, can only keep a thin slice of
+the world sharp. Everything nearer or further is blurred. Our eyes have learned this: a picture with
+a thin sharp band reads as <em>close and small</em>. Photographers fake it with a tilting lens over
+real cities, and the cities turn into toy towns. That is <em>tilt-shift</em>.</p>
+<p>The engine does the same on the finished picture. A horizontal band is left sharp, and the blur
+grows above and below it.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 230" role="img" aria-label="Left: a frame with a sharp horizontal band in the middle and blurred regions above and below. Right: a graph of blur radius against distance from the focus line, flat then rising smoothly.">
+  <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="var(--mid)" stop-opacity=".55"/><stop offset=".36" stop-color="var(--mid)" stop-opacity="0"/>
+    <stop offset=".6" stop-color="var(--mid)" stop-opacity="0"/><stop offset="1" stop-color="var(--mid)" stop-opacity=".55"/></linearGradient></defs>
+  <g transform="translate(30,15)">
+    <rect width="230" height="190" class="f-faint s-rule"/>
+    <rect width="230" height="190" fill="url(#fade)"/>
+    <path d="M0 86 h230" class="s-fg" stroke-dasharray="4 3"/>
+    <text x="236" y="90" class="sm">focus line</text>
+    <text x="115" y="30" text-anchor="middle" class="sm">blurred</text>
+    <text x="115" y="96" text-anchor="middle" class="lbl">sharp</text>
+    <text x="115" y="178" text-anchor="middle" class="sm">blurred</text>
+  </g>
+  <g transform="translate(370,15)">
+    <path d="M30 175 h300 M30 175 v-165" class="s-fg"/>
+    <path d="M30 175 L98 175 C140 175 160 160 175 120 S 215 30 230 22 L330 22" class="s-fg" stroke-width="1.6"/>
+    <path d="M98 175 v6 M230 175 v6" class="s-fg"/>
+    <text x="98" y="195" text-anchor="middle" class="sm">start</text><text x="230" y="195" text-anchor="middle" class="sm">end</text>
+    <text x="180" y="215" text-anchor="middle" class="sm">distance from the focus line</text>
+    <text x="22" y="26" text-anchor="end" class="sm">max</text>
+    <text x="20" y="100" text-anchor="end" class="sm" transform="rotate(-90 14 100)">blur radius</text>
+  </g>
+</svg>
+<figcaption><span class="n">Figure 3.</span> No blur inside the band, then a smooth rise to the
+largest radius. For photographs with a depth map, distance from the focus <em>depth</em> is used
+instead of distance from a line, like a real lens.</figcaption>
+</figure>
+
+<p>Blurring means averaging each pixel with its neighbours in a small disc. Which neighbours? The
+engine takes up to 36 samples placed on a sunflower spiral, each turned from the last by the golden
+angle, about 137.5°. The spiral covers the disc evenly with no rows or rings for the eye to catch.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 180" role="img" aria-label="36 dots arranged on a sunflower spiral inside a circle.">
+  <g transform="translate(360,90)" id="spiral"><circle r="78" class="s-rule"/></g>
+</svg>
+<figcaption><span class="n">Figure 4.</span> 36 blur samples on a golden-angle spiral (Vogel's
+spiral, the arrangement of sunflower seeds). Sample \(i\) sits at angle \(137.5° \times i\) and
+distance proportional to \(\sqrt{i}\), so every ring of the disc gets its fair share.</figcaption>
+</figure>
+
+<details><summary>the maths</summary>
+<p>With \(d\) the distance of a pixel from the focus line (as a share of the screen height), the
+blur radius is</p>
+\[ r = r_{\max}\cdot \operatorname{smoothstep}(a, b, d)^{1.6}, \qquad
+\operatorname{smoothstep}(a,b,d) = s^2(3-2s),\; s = \operatorname{clamp}\!\Big(\frac{d-a}{b-a}\Big), \]
+<p>with \(a = 0.27\) and \(b = 0.6\) by default, and \(r_{\max}\) about 26 pixels on the frame a scene
+was composed for. Sample \(i\) of \(n\) lies at</p>
+\[ \big(\rho_i\cos\varphi_i,\ \rho_i\sin\varphi_i\big),\qquad \varphi_i = 2.39996\,(i+\tfrac12),\quad \rho_i = r\sqrt{(i+\tfrac12)/n}. \]
+<p>The \(\sqrt{\ }\) is what makes it even: the area inside radius \(\rho\) grows like \(\rho^2\), so
+radius has to grow like the square root of the count. \(2.39996\) radians is the golden angle,
+\(\pi(3-\sqrt5)\).</p>
+</details>
+
+<h2 id="time">6. Everything is a function of time</h2>
+<p>Nothing in a scene is simulated step by step. The camera's position, each blade of grass, each
+wave, each petal and the fox are worked out directly from the clock: “at 12.3 seconds, the camera is
+<em>here</em>”. This has two nice consequences. Scenes never drift or pile up errors, and every
+moment can be shown again exactly, so <code>?t=12</code> freezes the same frame every time and a
+recording loops without a seam.</p>
+<details><summary>the maths</summary>
+<p>The camera eases back and forth once every 48 seconds:</p>
+\[ k(t) = \tfrac12 - \tfrac12\cos\!\Big(\frac{\pi t}{24}\Big),\qquad \text{yaw} = -7^\circ + 14^\circ\,k(t). \]
+<p>The cosine gives it soft starts and stops. Wind is a band of gusts travelling across the land,</p>
+\[ \text{gust}(x,z,t) = \operatorname{smoothstep}\big(0.15,\,1,\ \tfrac12 + \tfrac12\sin(\omega t - 0.28x + 0.07z)\big), \]
+<p>and each grass blade bends with it, more at the tip than the root (by height squared). The music
+works the same way: in a voice that beats \(n\) times per cycle, beat \(k\) falls at
+\(t = k\cdot\text{cycle}/n\). Voices with 2, 3 and 5 beats drift apart and land together at the start
+of every cycle: a polyrhythm. Every cycle divides 48 seconds, so sound and picture loop together.</p>
+</details>
+
+<h2 id="pictures">7. Photographs, and depth</h2>
+<p>The same passes can draw a photograph instead of a 3D scene. The problem is step 3.1: a photo has
+no surface classes. So they are guessed from colour and texture. Smooth areas high in the frame are
+sky; grey is stone; blue is water; green is foliage; yellows are sand; reds and browns are “warm”.
+It works surprisingly well, and fails in honest ways: grey dusk water reads as stone.</p>
+<p>A depth map helps a lot. A neural network (<a href="https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf">Depth
+Anything V2</a>, small enough to run in the browser) estimates how far away each pixel is. With that,
+the photo becomes a relief: a sheet pushed back by its depth, which the camera can sway around
+slightly. Flat ground and standing walls can be told apart by how depth changes down the picture,
+and the tilt-shift blur can follow real distance.</p>
+<div class="callout">One fiddly part: a single sheet would stretch like chewing gum between a tower
+and the sky behind it. So the relief <em>tears</em> wherever depth jumps, and a second layer behind
+it is filled with whatever is plausibly behind each edge.</div>
+
+<h2 id="terminal">8. In a terminal</h2>
+<p>A terminal can't run a GPU shader, but it can print coloured characters, and the cell step
+already decides exactly that: one character and one colour per cell. So a terminal version doesn't
+need a new renderer. It needs to read that tiny cell image back and print it.</p>
+<figure class="fig">
+<svg viewBox="0 0 720 150" role="img" aria-label="A cell's four stored numbers turned into a terminal colour code and a character.">
+  <g transform="translate(20,30)">
+    <rect width="150" height="70" class="f-faint s-fg"/>
+    <text x="75" y="28" text-anchor="middle" class="lbl">one cell</text>
+    <text x="75" y="52" text-anchor="middle" class="mono" font-size="12">r g b · 23.31</text>
+  </g>
+  <path d="M178 65 h40 m-6 -4 l6 4 l-6 4" class="s-fg"/>
+  <g transform="translate(230,20)">
+    <text x="0" y="25" class="mono" font-size="12">ESC[38;2;r;g;bm   ink colour</text>
+    <text x="0" y="50" class="mono" font-size="12">ESC[48;2;r′;g′;b′m background</text>
+    <text x="0" y="75" class="mono" font-size="12">GLYPHS[23] = "#"  the character</text>
+  </g>
+  <path d="M520 65 h40 m-6 -4 l6 4 l-6 4" class="s-fg"/>
+  <g transform="translate(575,25)"><rect width="80" height="80" class="f-fg"/><text x="40" y="54" text-anchor="middle" class="mono" font-size="40" fill="var(--bg)" style="fill:var(--bg)">#</text></g>
+</svg>
+<figcaption><span class="n">Figure 5.</span> From stored numbers to a printed character. Most modern
+terminals accept 24-bit colour codes like these.</figcaption>
+</figure>
+<p>There are two ways to use it. <em>Live</em>, the scene runs in a hidden copy of Chrome and each
+frame's cells are printed as they come, sized to the terminal, with the arrow keys moving the
+camera. <em>Recorded</em>, one loop is saved to a file and played back later with nothing but Node.
+Each recorded frame is stored as its difference from the one before (most cells don't change), which
+compresses well.</p>
+<p>One thing has to give. Characters can't be blurred, so the tilt-shift becomes a fade instead:
+above and below the focus band, each character's colour slides toward its background. At a glance it
+reads the same.</p>
+
+<h2 id="credits">9. Where the ideas came from</h2>
+<table>
+<thead><tr><th>Idea</th><th>From</th></tr></thead>
+<tbody>
+<tr><td>ASCII dioramas themselves, with tilt-shift</td><td>demos by <a href="https://x.com/HelloVyom/status/2116539949080272964">@HelloVyom</a> and <a href="https://x.com/dhruvtwt_/status/2117295437535482001">@dhruvtwt_</a> (<a href="https://github.com/JDhruv14/ascii-diorama">repo</a>)</td></tr>
+<tr><td>Playing ASCII art in a terminal; measuring ink per character</td><td>Kailash's <a href="https://github.com/kailashsr38/ascii-magic-art">ascii-magic-art</a>: 734 hand-built pieces, free under MIT</td></tr>
+<tr><td>The shading ramp and the spinning donut</td><td>Andy Sloane, <a href="https://www.a1k0n.net/2011/07/20/donut-math.html">donut.c</a> (2006)</td></tr>
+<tr><td>The teapot</td><td>Martin Newell's Utah teapot (1975)</td></tr>
+<tr><td>Depth from one photograph</td><td><a href="https://github.com/DepthAnything/Depth-Anything-V2">Depth Anything V2</a>, run with <a href="https://github.com/huggingface/transformers.js">Transformers.js</a></td></tr>
+<tr><td>Rendering</td><td><a href="https://threejs.org">Three.js</a>; ground textures from <a href="https://polyhaven.com">Poly Haven</a></td></tr>
+</tbody>
+</table>
+
+<footer>
+  <a href="../">← ASCII Dioramas</a> · <a href="https://github.com/sanathNU/Curiositas/tree/main/projects/ascii-dioramas">Source</a> ·
+  the full technical notes are in the project's <a href="https://github.com/sanathNU/Curiositas/blob/main/projects/ascii-dioramas/README.md">README</a>.
+</footer>
+
+<script>
+  // the ramp demo: same rule as the engine's shadeGLSL (k = 1.2)
+  (function () {
+    var R = ".,-~:;=!*#$@", s = document.getElementById("try-l"), g = document.getElementById("try-g"),
+        r = document.getElementById("try-r"), show = document.getElementById("ramp-show");
+    function upd() {
+      var L = +s.value, i = Math.min(11, Math.floor(12 * 1.2 * L));
+      g.textContent = R[i]; r.textContent = "L = " + L.toFixed(2) + " → character " + i;
+      show.innerHTML = R.split("").map(function (c, j) { return j === i ? "<b>" + c + "</b>" : c; }).join("");
+    }
+    s.addEventListener("input", upd); upd();
+  })();
+  // Figure 4: the golden-angle spiral, drawn from the same formula as the blur pass
+  (function () {
+    var g = document.getElementById("spiral"), n = 36, NS = "http://www.w3.org/2000/svg";
+    for (var i = 0; i < n; i++) {
+      var a = 2.39996 * (i + .5), rr = 74 * Math.sqrt((i + .5) / n), c = document.createElementNS(NS, "circle");
+      c.setAttribute("cx", (rr * Math.cos(a)).toFixed(1)); c.setAttribute("cy", (rr * Math.sin(a)).toFixed(1));
+      c.setAttribute("r", 3); c.setAttribute("class", "f-fg"); g.appendChild(c);
+    }
+  })();
+</script>
+</body>
+</html>

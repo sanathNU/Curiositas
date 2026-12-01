@@ -21,9 +21,15 @@ for (const name of scenes) {
   const out = path.join(dist, name);
   await bundleScene(esbuild, name, path.join(out, 'build', 'main.js'), { minify: true });
   fs.writeFileSync(path.join(out, 'index.html'), sceneHtml(name));
-  fs.cpSync(path.join(root, 'assets'), path.join(out, 'assets'), { recursive: true });
+  // scenes load textures by relative path; the terminal recording is only for the homepage
+  fs.cpSync(path.join(root, 'assets'), path.join(out, 'assets'), { recursive: true, filter: (f) => !f.includes(`${path.sep}assets${path.sep}term`) });
   console.log(`  ${name} ✓`);
 }
 fs.cpSync(path.join(root, 'assets', 'thumbs'), path.join(dist, 'assets', 'thumbs'), { recursive: true });
+fs.cpSync(path.join(root, 'assets', 'term'), path.join(dist, 'assets', 'term'), { recursive: true }); // the homepage's terminal demo
+for (const f of fs.readdirSync(path.join(root, 'pages'))) { // pages/<name>.html → <name>/index.html
+  fs.mkdirSync(path.join(dist, path.basename(f, '.html')), { recursive: true });
+  fs.copyFileSync(path.join(root, 'pages', f), path.join(dist, path.basename(f, '.html'), 'index.html'));
+}
 fs.writeFileSync(path.join(dist, 'index.html'), homepageHtml(scenes, { base, home }));
 console.log(`\ndist/ ready (${scenes.length} scenes)`);

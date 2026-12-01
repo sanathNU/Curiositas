@@ -17,6 +17,8 @@ export const SCENE_META = {
   'temple-south': { title: 'Temple South', desc: 'South Indian temple: gopuram towers, Nandi, pushkarini', canvas: 'composed 9:16' },
   picture: { title: 'Picture', desc: 'Any picture drawn as glyphs: colours sorted into surfaces, the same glyph and tilt-shift passes', canvas: 'any image' },
   torii: { title: 'Torii', desc: 'Senbon torii: vermilion gates and stone lanterns down a cliff to the sea', canvas: 'composed 9:16' },
+  donut: { title: 'Donut', desc: 'A glazed doughnut tumbling in the dark, after donut.c', canvas: 'object' },
+  teapot: { title: 'Teapot', desc: 'The Utah teapot on a turntable, steam curling from the spout', canvas: 'object' },
 };
 const meta = (name) => SCENE_META[name] ?? { title: name, desc: '', canvas: '' };
 
@@ -40,14 +42,12 @@ export function sceneHtml(name) {
 
 /** Pages that are tools rather than dioramas; the homepage gives them their own tab. */
 const TOOLS = new Set(['picture']);
+/** Single objects (engine/objects.js); their own tab too. */
+const OBJECTS = new Set(['donut', 'teapot']);
 
-/**
- * Curiositas-styled index with two tabs, the dioramas and "Any picture". `base` prefixes every
- * link (the Pages subpath); `home` is the back link.
- */
-export function homepageHtml(scenes, { base = '', home = 'https://github.com/sanathNU/Curiositas' } = {}) {
-  const hasPicture = scenes.includes('picture');
-  const items = scenes.filter(name => !TOOLS.has(name)).map(name => {
+/** A grid of scene cards with portrait covers (assets/thumbs, captured by tools/thumbs.mjs). */
+function cards(names, base) {
+  return names.map(name => {
     const m = meta(name);
     return `    <li>
       <a class="card" href="${base}/${name}/">
@@ -58,6 +58,16 @@ export function homepageHtml(scenes, { base = '', home = 'https://github.com/san
       </a>
     </li>`;
   }).join('\n');
+}
+
+/**
+ * Curiositas-styled index with tabs: the dioramas, single objects, "Any picture" and the terminal.
+ * `base` prefixes every link (the Pages subpath); `home` is the back link.
+ */
+export function homepageHtml(scenes, { base = '', home = 'https://github.com/sanathNU/Curiositas' } = {}) {
+  const hasPicture = scenes.includes('picture'), objects = scenes.filter(n => OBJECTS.has(n));
+  const items = cards(scenes.filter(name => !TOOLS.has(name) && !OBJECTS.has(name)), base);
+  const tabs = [['dioramas', 'Dioramas'], ...(objects.length ? [['objects', 'Objects']] : []), ...(hasPicture ? [['picture', 'Any picture']] : []), ['terminal', 'In your terminal']];
 
   return `<!doctype html>
 <html lang="en">
@@ -123,6 +133,17 @@ export function homepageHtml(scenes, { base = '', home = 'https://github.com/san
   .pic-hero:hover { border-color: var(--link); }
   ol.how { padding-left: 1.3rem; margin: .4rem 0; }
   ol.how li { margin: .35rem 0; }
+  /* the terminal tab: a recorded scene played as real coloured text */
+  .term { margin: .6rem 0 1rem; }
+  .term pre { margin: 0 auto; width: max-content; max-width: 100%; overflow: hidden; background: #050506; color: #ccc; padding: .6rem;
+    border-radius: 3px; font: min(12px, calc((100vw - 52px) / 50.6)) / 1.2 Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 0; }
+  .term figcaption, .caption { font-size: .85rem; color: var(--muted); font-style: italic; margin-top: .4rem; text-align: center; }
+  pre.cmd { font-size: .78rem; line-height: 1.45; background: color-mix(in srgb, var(--fg) 5%, transparent); padding: .55rem .75rem; border-radius: 3px; overflow-x: auto; margin: .5rem 0; }
+  pre.cmd .c { color: var(--muted); }
+  .keys { border-collapse: collapse; font-size: .9rem; margin: .5rem 0; }
+  .keys td { padding: .15rem .9rem .15rem 0; vertical-align: top; }
+  h3 { font-weight: 400; font-style: italic; font-size: 1.1rem; margin: 1.4rem 0 .3rem; }
+  .readup { margin: .9rem 0 0; font-size: .95rem; }
   #theme-toggle { font: inherit; color: var(--muted); background: none; border: none; cursor: pointer; padding: 0.2rem 0.4rem; }
   #theme-toggle:hover { color: var(--fg); }
 </style>
@@ -132,7 +153,7 @@ export function homepageHtml(scenes, { base = '', home = 'https://github.com/san
   try { var s = localStorage.getItem(KEY); if (s === "light" || s === "dark") root.dataset.theme = s; } catch (_) {}
   root.classList.add("js");
   document.addEventListener("DOMContentLoaded", function () {
-    // tabs: #picture opens the picture tab, anything else the dioramas; the hash keeps it linkable
+    // tabs: #objects, #picture or #terminal opens that tab, anything else the dioramas; the hash keeps it linkable
     var tabs = [].slice.call(document.querySelectorAll(".tab"));
     function show(id) {
       tabs.forEach(function (t) {
@@ -140,8 +161,12 @@ export function homepageHtml(scenes, { base = '', home = 'https://github.com/san
         t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1;
         document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
       });
+      if (id === "terminal" && window.termDemo) window.termDemo();
     }
-    function fromHash() { show(location.hash === "#picture" && document.getElementById("picture") ? "picture" : "dioramas"); }
+    function fromHash() {
+      var id = location.hash.slice(1);
+      show(tabs.some(function (t) { return t.getAttribute("aria-controls") === id; }) ? id : "dioramas");
+    }
     tabs.forEach(function (t, i) {
       t.addEventListener("click", function (e) { e.preventDefault(); history.replaceState(null, "", "#" + t.getAttribute("aria-controls")); show(t.getAttribute("aria-controls")); });
       t.addEventListener("keydown", function (e) {
@@ -169,17 +194,20 @@ export function homepageHtml(scenes, { base = '', home = 'https://github.com/san
   <hr>
   <p>Miniature 3D worlds rendered as coloured monospace glyphs with a tilt-shift blur, seen from high above through a long lens.</p>
 
-${hasPicture ? `  <nav class="tabs" role="tablist" aria-label="Sections">
-    <a class="tab" role="tab" id="tab-dioramas" href="#dioramas" aria-controls="dioramas" aria-selected="true">Dioramas</a>
-    <a class="tab" role="tab" id="tab-picture" href="#picture" aria-controls="picture" aria-selected="false">Any picture</a>
+  <p class="readup"><a href="${base}/how-it-works/">How it works</a>: the rendering and the bits of maths behind it, in plain words.</p>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+${tabs.map(([id, label], i) => `    <a class="tab" role="tab" id="tab-${id}" href="#${id}" aria-controls="${id}" aria-selected="${i === 0}">${label}</a>`).join('\n')}
   </nav>
-` : '  <h2>Scenes</h2>\n'}  <section class="panel" id="dioramas" role="tabpanel" aria-labelledby="tab-dioramas">
+  <section class="panel" id="dioramas" role="tabpanel" aria-labelledby="tab-dioramas">
   <ul class="cards">
 ${items}
   </ul>
   <p class="note">Scenes fill any screen, phone to ultrawide. <kbd>S</kbd> plays each scene's own polyrhythmic music. Space pauses. Add <code>?fox=still</code>, <code>?fox=off</code>, <code>?tilt=off</code>, <code>?title=off</code>, <code>?t=12</code> (frozen at 12&nbsp;s), <code>?q=low</code> (quality: <code>high</code>, <code>mid</code>, <code>low</code>) or <code>?res=phone</code> (also <code>tablet</code>, <code>laptop</code>, <code>desktop</code>, <code>4k</code>, <code>ultrawide</code>, <code>1280x720</code>) to any scene's address.</p>
   </section>
+${objects.length ? objectsTab(objects, base) : ''}
 ${hasPicture ? pictureTab(base) : ''}
+${terminalTab(base)}
 
   <h2>About</h2>
   <div class="about">
@@ -189,6 +217,12 @@ ${hasPicture ? pictureTab(base) : ''}
     <a href="https://x.com/HelloVyom/status/2116539949080272964">@HelloVyom</a> and
     <a href="https://x.com/dhruvtwt_/status/2117295437535482001">@dhruvtwt_</a>
     (<a href="https://github.com/JDhruv14/ascii-diorama">repo</a>).</p>
+    <p>The terminal mode was inspired by Kailash's
+    <a href="https://github.com/kailashsr38/ascii-magic-art">ascii-magic-art</a>: 734 animated ASCII
+    pieces, from Hampi at golden hour to working terminal UIs, all playable with
+    <code>npx ascii-magic-art</code>. Kailash makes ASCII art for a living at
+    <a href="https://www.ascii-magic.com">ASCII Magic</a> and still released the whole library for
+    free under MIT. Go and look; there is a lot more there than here.</p>
     <p>Each scene is a short <code>main.js</code> on a shared engine: it shapes the land,
     places instanced grass, flowers, trees and props, and renders them into a half-float
     target. A glyph shader then redraws every cell as a character chosen by surface and
@@ -203,6 +237,97 @@ ${hasPicture ? pictureTab(base) : ''}
   </footer>
 </body>
 </html>`;
+}
+
+/** The "Objects" tab: single things on the same engine (engine/objects.js). */
+function objectsTab(names, base) {
+  return `  <section class="panel" id="objects" role="tabpanel" aria-labelledby="tab-objects">
+  <p>One thing at a time in a dark room, on the same engine: the shading is the twelve-character
+  ramp <code>.,-~:;=!*#$@</code> from Andy Sloane's <a href="https://www.a1k0n.net/2011/07/20/donut-math.html">donut.c</a>,
+  picked per cell by how brightly the surface is lit.</p>
+  <ul class="cards">
+${cards(names, base)}
+  </ul>
+  </section>`;
+}
+
+/**
+ * The "In your terminal" tab: a recorded loop (assets/term/donut.dio.gz, tools/bake.mjs) played as
+ * real text in a <pre>, decoded in the page, then how to run any scene in a terminal.
+ */
+function terminalTab(base) {
+  return `  <section class="panel" id="terminal" role="tabpanel" aria-labelledby="tab-terminal">
+  <p>Every scene can also run in a terminal, as text. The engine already decides one character and
+  one colour for each cell of its grid; in the terminal, those cells are printed instead of drawn.</p>
+  <figure class="term">
+    <pre id="term-demo" aria-label="The Donut, playing as coloured text">loading the recording…</pre>
+    <figcaption>The Donut, recorded at 84 × 42 characters and played here as text. Select it: it is text.</figcaption>
+  </figure>
+  <h3>Run it</h3>
+  <p>From a copy of <a href="https://github.com/sanathNU/Curiositas">the repository</a>, with Node and Google Chrome installed:</p>
+  <pre class="cmd">cd projects/ascii-dioramas && npm install
+node tools/play.mjs donut --live      <span class="c"># the engine itself, sized to your terminal</span>
+node tools/bake.mjs torii             <span class="c"># record a 48 s loop (needs Chrome)</span>
+node tools/play.mjs torii             <span class="c"># play the recording (needs only Node)</span>
+node tools/play.mjs torii --frame=8   <span class="c"># one still, for a login message</span></pre>
+  <table class="keys">
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>orbit</td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>raise or lower the camera</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>zoom</td><td><kbd>0</kbd></td><td>reset the camera</td></tr>
+    <tr><td><kbd>space</kbd></td><td>pause</td><td><kbd>t</kbd></td><td>tilt fade on or off</td></tr>
+  </table>
+  <p class="note">Live mode runs the scene in a hidden copy of Chrome and prints each frame as it comes, at
+  24 frames a second in 24-bit colour. A terminal can't blur characters, so the tilt-shift becomes a fade
+  toward the background above and below the focus band. Inspired by Kailash's
+  <a href="https://github.com/kailashsr38/ascii-magic-art">ascii-magic-art</a>; see About below.</p>
+  </section>
+  <script>
+  // Plays assets/term/donut.dio.gz: a JSON header line, then each frame's cells (glyph, ink rgb,
+  // background rgb: 7 bytes) XORed with the frame before, gzipped. Loaded on first view of the tab.
+  window.termDemo = function () {
+    window.termDemo = null;
+    var pre = document.getElementById("term-demo");
+    if (!window.DecompressionStream) { pre.textContent = "(this browser can't unpack the recording)"; return; }
+    fetch("${base}/assets/term/donut.dio.gz").then(function (r) {
+      return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    }).then(function (ab) {
+      var b = new Uint8Array(ab), nl = b.indexOf(10), h = JSON.parse(new TextDecoder().decode(b.subarray(0, nl)));
+      var size = h.cols * h.rows * 7, glyph = Array.from(h.glyphs), frames = [];
+      for (var i = 0; i < h.frames; i++) {
+        var f = b.subarray(nl + 1 + i * size, nl + 1 + (i + 1) * size);
+        if (i) for (var k = 0; k < size; k++) f[k] ^= frames[i - 1][k];
+        frames.push(f);
+      }
+      var hex = function (r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); };
+      var esc = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+      function html(c) {
+        var out = "";
+        for (var y = 0; y < h.rows; y++) {
+          var run = "", key = "";
+          for (var x = 0; x < h.cols; x++) {
+            var o = (y * h.cols + x) * 7, ch = glyph[c[o]] || " ";
+            var k2 = (ch === " " ? "" : hex(c[o + 1], c[o + 2], c[o + 3])) + "/" + hex(c[o + 4], c[o + 5], c[o + 6]);
+            if (k2 !== key) {
+              if (run) out += run + "</span>";
+              var p = k2.split("/");
+              run = '<span style="background:' + p[1] + (p[0] ? ";color:" + p[0] : "") + '">'; key = k2;
+            }
+            run += esc[ch] || ch;
+          }
+          out += run + "</span>\\n";
+        }
+        return out;
+      }
+      var still = matchMedia("(prefers-reduced-motion: reduce)").matches, i = 0, visible = true;
+      pre.innerHTML = html(frames[0]);
+      if (still) return;
+      if (window.IntersectionObserver) new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }).observe(pre);
+      setInterval(function () {
+        if (!visible || pre.closest("[hidden]") || document.hidden) return;
+        i = (i + 1) % frames.length; pre.innerHTML = html(frames[i]);
+      }, 1000 / h.fps);
+    }).catch(function () { pre.textContent = "(the recording didn't load)"; });
+  };
+  </script>`;
 }
 
 /** The "Any picture" tab: the same engine drawing a photograph, with optional depth. */

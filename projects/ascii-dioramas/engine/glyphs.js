@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { glf } from './noise.js';
 
-export const GLYPHS = " .'`,:;-~=+*oOsS$%&8#@/\\|_^v\u2014";
+// New glyphs go at the end: scene rules address glyphs by index.
+export const GLYPHS = " .'`,:;-~=+*oOsS$%&8#@/\\|_^v\u2014!";
 const GI = Object.fromEntries([...GLYPHS].map((c, i) => [c, i]));
 /** Glyph index as a GLSL float literal, for use inside glyph rules: `${g('#')}`. */
 export const g = (c) => {
