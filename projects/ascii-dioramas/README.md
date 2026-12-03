@@ -112,11 +112,23 @@ resize, rotation, or a move to a monitor with a different pixel ratio.
 | `harbour` | Fishing harbour: a cliff path down to a wooden pier and moored boats | 1:1 (1440×1440) | 7.2 × 14.4 px |
 | `mangroves` | Dusk in a mangrove swamp: lantern-lit boardwalk to a stilt hut, prop-root mangroves, lily pads, fireflies | 9:16 | 5.4 × 10.8 px |
 | `summit` | Himalayan summit: prayer flags in the wind above a sea of cloud | 9:16 | 5.4 × 10.8 px |
+| `sunset` | Sunset on a beach, painted in 2D: sun path on the sea, swash, palms, birds | 16:9 (1920×1080) | 7.1 × 14.2 px |
 | `temple-south` | South Indian temple: gopuram towers, ghats, Nandi, pushkarini | 9:16 | 5.4 × 10.8 px |
 | `torii` | Senbon torii: vermilion gates and stone lanterns down a cliff to the sea | 9:16 | 5.4 × 10.8 px |
 | `picture` | Any picture drawn as glyphs (default: Venice waterfront at sunset) | the image's own | 6 × 12 image px |
 | `donut` | Object: a glazed doughnut tumbling in the dark, after donut.c | 1:1 (1080×1080) | 7.2 × 14.4 px |
 | `teapot` | Object: the Utah teapot on a turntable, steam from the spout | 1:1 (1080×1080) | 7.2 × 14.4 px |
+
+### Painted scenes
+
+`engine/painted.js` drops the 3D world altogether. `paintedSource()` takes one GLSL body that
+sets a colour and a surface class for each pixel, the way a tagged material would, and the
+engine draws it as glyphs with the same tilt-shift. `sunset` is one: sky, sun and cloud
+streaks, a sea whose wave bands crowd toward the horizon and whose sun path glitters, breakers
+and swash running up the sand, a rock outcrop, two palms and a few birds, painted back to front.
+Each layer moves by its own share of a pan (a slow drift plus the viewer's drag), so the flat
+picture still has parallax, and the palms shrink toward the edge on narrow screens so the sun
+stays clear.
 
 ### Objects
 
@@ -295,6 +307,7 @@ ascii-dioramas/
     run.js        runDiorama: renderer, lights, camera sweep, creature, URL flags, loop
     picture.js    runPicture: a photo as the source, colour-based surface classes, default glyph rules
     objects.js    runObject: a single object in a dark room; the donut.c shading ramp
+    painted.js    paintedSource: a 2D scene painted by one fragment shader, with layered parallax
     depth-browser.js  depth estimation in the page (Transformers.js, Depth Anything V2 Small)
     bake.js       ?bake: reads the cell target back as text cells for the terminal
   scenes/<name>/main.js   one scene: land, paint, props, glyph rules, config
@@ -385,6 +398,7 @@ land together on every cycle boundary, where the beat is accented.
 | `harbour` | 2 : 3 : 4 : 5 | 12 s | waves, bass mallet, a sparse marimba tune, an occasional bell buoy; F major pentatonic |
 | `mangroves` | 3 : 5 : 7 | 12 s | a few kalimba notes, scattered crickets and tree frogs over a breathing drone; E minor pentatonic |
 | `summit` | 2 : 3 : 5 | 12 s | two singing bowls a fifth apart, tingsha, a gust with flag flutter, low drone |
+| `sunset` | 2 : 3 : 5 : 7 | 16 s | waves breathing in 2, a few mallet notes, a gull now and then, a far bell, warm pad; D |
 | `temple-south` | tisra over Adi tala | 16 s | one avartanam of Adi tala per cycle: talam (clap, finger counts, wave), mridangam phrasing in threes (12 a cycle), veena in raga Mohanam (6 a cycle, 3 against 4) with slides and kampita, tanpura |
 | `torii` | 2 : 3 : 5 | 8 s | surf, fūrin chime, koto in the in scale on D, a bonshō each cycle |
 
