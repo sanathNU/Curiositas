@@ -16,6 +16,7 @@ export const SCENE_META = {
   summit: { title: 'Summit', desc: 'Himalayan summit: prayer flags streaming in the wind above a sea of cloud', canvas: 'composed 9:16' },
   'temple-south': { title: 'Temple South', desc: 'South Indian temple: gopuram towers, Nandi, pushkarini', canvas: 'composed 9:16' },
   picture: { title: 'Picture', desc: 'Any picture drawn as glyphs: colours sorted into surfaces, the same glyph and tilt-shift passes', canvas: 'any image' },
+  sunset: { title: 'Sunset', desc: 'Sunset on a beach, painted in 2D: a sun path on the sea, swash on the sand, palms swaying', canvas: 'painted 16:9' },
   torii: { title: 'Torii', desc: 'Senbon torii: vermilion gates and stone lanterns down a cliff to the sea', canvas: 'composed 9:16' },
   donut: { title: 'Donut', desc: 'A glazed doughnut tumbling in the dark, after donut.c', canvas: 'object' },
   teapot: { title: 'Teapot', desc: 'The Utah teapot on a turntable, steam curling from the spout', canvas: 'object' },
