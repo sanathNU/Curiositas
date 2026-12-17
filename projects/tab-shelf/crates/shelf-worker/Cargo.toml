@@ -1,0 +1,21 @@
+[package]
+name = "shelf-worker"
+version = "0.1.0"
+description = "Tab Shelf Cloudflare Worker: routing, Access check, D1, pages."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+js-sys = "0.3.107"
+maud = "0.28.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+shelf-core = { path = "../shelf-core" }
+wasm-bindgen = "0.2.130"
+web-sys = { version = "0.3.107", features = ["Crypto"] }
+worker = { version = "0.8.6", features = ["d1"] }

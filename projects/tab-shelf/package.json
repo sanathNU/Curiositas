@@ -1,0 +1,17 @@
+{
+  "name": "tab-shelf",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "migrate:local": "wrangler d1 migrations apply tab-shelf --local",
+    "migrate:remote": "wrangler d1 migrations apply tab-shelf --remote",
+    "deploy": "wrangler deploy",
+    "build:ext": "tsc -p extension",
+    "test:ext": "tsc -p extension && node --test extension/test/"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "typescript": "7.0.2",
+    "wrangler": "4.175.0"
+  }
+}

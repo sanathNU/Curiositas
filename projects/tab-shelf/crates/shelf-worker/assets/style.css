@@ -1,0 +1,550 @@
+/* Tab Shelf. Clean, Apple-like: the system font (San Francisco on Apple
+   devices), a translucent bar and sidebar, grouped rounded lists, pill
+   buttons, one blue accent, light and dark from the system setting.
+   System fonts only: the CSP allows no font downloads. */
+
+:root {
+  --page: #f5f5f7;
+  --surface: #ffffff;
+  --sidebar: rgb(242 242 245 / 0.78);
+  --bar: rgb(251 251 253 / 0.72);
+  --fill: rgb(118 118 128 / 0.12);
+  --fill-strong: rgb(118 118 128 / 0.2);
+  --separator: rgb(60 60 67 / 0.14);
+  --label: #1d1d1f;
+  --secondary: #6e6e73;
+  --tertiary: #86868b;
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --accent-soft: rgb(0 113 227 / 0.1);
+  --on-accent: #ffffff;
+  --ring: rgb(0 113 227 / 0.3);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.05);
+  --shadow-hover: 0 2px 4px rgb(0 0 0 / 0.05), 0 14px 32px rgb(0 0 0 / 0.09);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
+    Helvetica, Arial, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --bar-height: 52px;
+  --sidebar-width: 248px;
+  /* Pie slices: categorical slots 1-6 in fixed order, plus a neutral for
+     "Other". Each neighbouring pair (and slot 6 or Other next to slot 1,
+     where the circle closes) was run through a colour-vision checker on
+     this card colour; four light slots sit under 3:1 contrast, so the table
+     beside the pie carries every number. */
+  --slice-1: #257de0;
+  --slice-2: #f47230;
+  --slice-3: #00b894;
+  --slice-4: #f2a600;
+  --slice-5: #ee7fac;
+  --slice-6: #008a17;
+  --slice-other: #8e8e93;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #000000;
+    --surface: #1c1c1e;
+    --sidebar: rgb(28 28 30 / 0.72);
+    --bar: rgb(22 22 23 / 0.72);
+    --fill: rgb(118 118 128 / 0.24);
+    --fill-strong: rgb(118 118 128 / 0.32);
+    --separator: rgb(84 84 88 / 0.5);
+    --label: #f5f5f7;
+    --secondary: #a1a1a6;
+    --tertiary: #8e8e93;
+    --accent: #2997ff;
+    --accent-hover: #47a6ff;
+    --accent-soft: rgb(41 151 255 / 0.16);
+    --on-accent: #ffffff;
+    --ring: rgb(41 151 255 / 0.4);
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.1), 0 14px 32px rgb(0 0 0 / 0.5);
+    /* The same hues stepped for the dark card (all pass on #1c1c1e). */
+    --slice-1: #338ced;
+    --slice-2: #e76624;
+    --slice-3: #00a888;
+    --slice-4: #d28e05;
+    --slice-5: #e24d8b;
+    --slice-6: #0aac23;
+    --slice-other: #6e6e73;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { background: var(--page); color: var(--label); }
+
+body {
+  margin: 0;
+  font: 15px/1.47 var(--font);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration: none; }
+
+h1 {
+  margin: 0;
+  font-size: 2.125rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Bar: translucent, blurred, hairline below. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: var(--bar-height);
+  display: flex;
+  align-items: center;
+  padding: 0 1.25rem;
+  background: var(--bar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--separator);
+}
+.brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 600; font-size: 0.95rem; }
+.logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background:
+    linear-gradient(#fff, #fff) 6px 7px / 12px 2px no-repeat,
+    linear-gradient(#fff, #fff) 6px 11px / 12px 2px no-repeat,
+    linear-gradient(#fff, #fff) 6px 15px / 8px 2px no-repeat,
+    linear-gradient(160deg, #47a6ff, #0071e3);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.1);
+}
+
+/* Shell */
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: calc(100vh - var(--bar-height));
+}
+
+/* Sidebar: like Finder or Notes. */
+.sidebar {
+  position: sticky;
+  top: var(--bar-height);
+  align-self: start;
+  height: calc(100vh - var(--bar-height));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.9rem 0.6rem 1rem;
+  background: var(--sidebar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-right: 0.5px solid var(--separator);
+}
+.nav-label {
+  margin: 1.1rem 0.65rem 0.3rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--tertiary);
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  color: var(--label);
+}
+.nav-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item .count { font-size: 0.8125rem; color: var(--tertiary); font-variant-numeric: tabular-nums; }
+.nav-item:hover { background: var(--fill); }
+.nav-item.active { background: var(--fill-strong); font-weight: 500; }
+.nav-empty { margin: 0 0.65rem; font-size: 0.8125rem; color: var(--tertiary); }
+/* Folders inside folders: indent by depth (capped; deeper ones line up). */
+.nav-item.depth-1 { padding-left: 1.6rem; }
+.nav-item.depth-2 { padding-left: 2.6rem; }
+.nav-item.depth-3 { padding-left: 3.6rem; }
+.nav-item.depth-4 { padding-left: 4.6rem; }
+.nav-item.depth-1 .icon, .nav-item.depth-2 .icon, .nav-item.depth-3 .icon, .nav-item.depth-4 .icon { width: 15px; height: 15px; }
+
+.icon { flex: none; width: 18px; height: 18px; }
+.folder-glyph { fill: var(--accent); }
+.tray-glyph { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+
+/* Content */
+.content {
+  width: 100%;
+  max-width: 980px;
+  padding: 2.25rem clamp(1rem, 4vw, 3rem) 4rem;
+}
+.page-head { margin-bottom: 1.25rem; }
+.page-head .lead { margin: 0.3rem 0 0; color: var(--secondary); font-size: 0.95rem; }
+.page-head .badges { margin-top: 0.8rem; }
+
+.crumbs { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem; color: var(--tertiary); margin-bottom: 0.6rem; }
+.crumbs a { color: var(--accent); }
+.crumbs a:hover { text-decoration: underline; }
+
+.group { margin-top: 2.75rem; }
+.footnote { margin: 0.55rem 0.25rem 0; color: var(--tertiary); font-size: 0.8125rem; }
+.empty {
+  margin: 0;
+  padding: 1.75rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--tertiary);
+  text-align: center;
+}
+
+/* Tag capsules */
+.badges { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; padding: 0; margin: 0; }
+.badges li {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* Stashes: one card per stash, with a header (how many, when, from where)
+   and one compact line per tab, so a long shelf scans like a list of tab
+   titles. */
+.stash {
+  position: relative;
+  margin: 0 0 0.9rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.stash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem 1rem;
+  padding: 0.75rem 6.5rem 0.45rem 1rem;
+  border-bottom: 0.5px solid var(--separator);
+}
+.stash-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.55rem; }
+.stash-head h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.stash-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--tertiary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The stash's short name: a quiet monospace chip that links to the card. */
+.sid {
+  font: 500 0.75rem/1 var(--mono);
+  letter-spacing: 0;
+  color: var(--tertiary);
+  padding: 0.2rem 0.4rem;
+  border-radius: 5px;
+  background: var(--fill);
+}
+.sid:hover { color: var(--accent); }
+.stash:target { box-shadow: 0 0 0 2px var(--ring), var(--shadow); }
+.tag {
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+/* Organize: a <details> whose summary sits in the card's top-right corner. */
+.organize > summary {
+  position: absolute;
+  top: 0.62rem;
+  right: 0.75rem;
+  list-style: none;
+  cursor: pointer;
+  padding: 0.2rem 0.6rem;
+  border-radius: 980px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.organize > summary::-webkit-details-marker { display: none; }
+.organize > summary:hover { background: var(--fill); }
+.organize[open] > summary { background: var(--accent-soft); }
+.organize-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem 0.75rem;
+  border-bottom: 0.5px solid var(--separator);
+  background: var(--fill);
+}
+.org-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.org-label { width: 4.2rem; color: var(--secondary); font-size: 0.8125rem; }
+.org-row input[type="text"] { flex: 1 1 10rem; font-size: 0.8125rem; padding: 0.35rem 0.65rem; border-radius: 8px; background: var(--surface); }
+.org-hint { margin: 0.1rem 0 0; color: var(--tertiary); font-size: 0.75rem; }
+select {
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--label);
+  background: var(--surface);
+  border: none;
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  max-width: 14rem;
+}
+select:focus { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+button.small { font-size: 0.8125rem; padding: 0.32rem 0.9rem; }
+
+.tabs { list-style: none; margin: 0; padding: 0.35rem 0.4rem 0.45rem; }
+.tabs li { display: flex; align-items: center; }
+/* Per-link checkboxes for moving: only while Organize is open. */
+.pick { flex: none; margin: 0 0 0 0.6rem; accent-color: var(--accent); }
+.organize:not([open]) ~ .tabs .pick { display: none; }
+.tab {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 28px;
+  padding: 0.15rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  transition: background 100ms;
+}
+.tab:hover { background: var(--fill); }
+.tab:active { background: var(--fill-strong); }
+.tab-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+}
+.tab:hover .tab-title { text-decoration: underline; text-underline-offset: 2px; }
+/* Opened from the shelf before: quieter, like a visited link. */
+.tab.seen .tab-title { color: var(--secondary); }
+.tab-domain {
+  flex: 1 0 auto;
+  color: var(--tertiary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Favicon-sized tiles standing in for favicons; one colour per site. */
+.mini {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+}
+.tile-0 { background: linear-gradient(160deg, #5ac8fa, #007aff); }
+.tile-1 { background: linear-gradient(160deg, #a78bfa, #5856d6); }
+.tile-2 { background: linear-gradient(160deg, #ff6b9a, #ff2d55); }
+.tile-3 { background: linear-gradient(160deg, #ffb340, #ff9500); }
+.tile-4 { background: linear-gradient(160deg, #5fe08a, #34c759); }
+.tile-5 { background: linear-gradient(160deg, #6be0d0, #30b0c7); }
+.tile-6 { background: linear-gradient(160deg, #ff8a7a, #ff3b30); }
+.tile-7 { background: linear-gradient(160deg, #b0b0b8, #8e8e93); }
+
+/* Folder cards */
+.folder-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 1rem;
+}
+.folder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  height: 100%;
+  padding: 1.1rem 1.15rem 1rem;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+.folder-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.folder-card .icon { width: 30px; height: 30px; }
+.folder-card .name { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.015em; }
+.folder-card .meta { margin-top: auto; padding-top: 0.2rem; color: var(--tertiary); font-size: 0.8125rem; }
+
+/* The bottom of every page: where the links are, as a pie and a table. */
+.stats { margin-top: 3rem; padding-top: 1.5rem; border-top: 0.5px solid var(--separator); }
+.stats h2 { font-size: 1.0625rem; margin-bottom: 0.8rem; }
+.share {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: center;
+  padding: 1.1rem 1.25rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.pie { width: 168px; height: 168px; display: block; }
+/* The 2px gap between slices is the card colour, not a border. */
+.pie path { stroke: var(--surface); stroke-width: 2; stroke-linejoin: round; transition: opacity 120ms; }
+.pie path:hover { opacity: 0.82; }
+.slice-1 { fill: var(--slice-1); background: var(--slice-1); }
+.slice-2 { fill: var(--slice-2); background: var(--slice-2); }
+.slice-3 { fill: var(--slice-3); background: var(--slice-3); }
+.slice-4 { fill: var(--slice-4); background: var(--slice-4); }
+.slice-5 { fill: var(--slice-5); background: var(--slice-5); }
+.slice-6 { fill: var(--slice-6); background: var(--slice-6); }
+.slice-other { fill: var(--slice-other); background: var(--slice-other); }
+.share-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.share-table th {
+  padding: 0 0 0.4rem;
+  color: var(--tertiary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: left;
+}
+.share-table td { padding: 0.38rem 0; border-top: 0.5px solid var(--separator); }
+.share-table td:first-child { display: flex; align-items: center; gap: 0.55rem; }
+.share-table td a:hover { color: var(--accent); }
+.share-table .num { text-align: right; padding-left: 1rem; font-variant-numeric: tabular-nums; }
+.share-table td.num:last-child { color: var(--secondary); }
+.swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.share-one { margin: 0; color: var(--secondary); }
+.totals { margin-top: 0.8rem; }
+
+/* Fields: filled, borderless, like iOS search fields. */
+.field-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
+.group .field-row { margin: 0; }
+.field-row input[type="url"] { flex: 2 1 16rem; }
+.field-row input[type="text"] { flex: 1 1 11rem; }
+
+input[type="text"], input[type="url"] {
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--label);
+  background: var(--fill);
+  border: none;
+  border-radius: 10px;
+  padding: 0.55rem 0.8rem;
+  min-width: 0;
+  transition: box-shadow 120ms, background 120ms;
+}
+.sidebar input[type="text"] { font-size: 0.8125rem; padding: 0.4rem 0.65rem; border-radius: 8px; }
+input::placeholder { color: var(--tertiary); }
+input:focus { outline: none; background: var(--surface); box-shadow: 0 0 0 3px var(--ring); }
+
+/* Pill buttons, as on apple.com */
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  border: none;
+  border-radius: 980px;
+  padding: 0.5rem 1.15rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms;
+}
+.sidebar button { font-size: 0.8125rem; padding: 0.35rem 0.9rem; }
+button.primary { background: var(--accent); color: var(--on-accent); }
+button.primary:hover { background: var(--accent-hover); }
+button.secondary, .button.secondary { background: var(--fill); color: var(--accent); }
+button.secondary:hover, .button.secondary:hover { background: var(--fill-strong); }
+button:focus-visible, a:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+
+/* The tile for a new folder, last in every folder grid. */
+.new-tile {
+  background: transparent;
+  box-shadow: none;
+  border: 1.5px dashed var(--fill-strong);
+  justify-content: flex-start;
+}
+.new-tile:hover { transform: none; box-shadow: none; border-color: var(--accent); }
+.new-tile .plus { font-size: 1.5rem; line-height: 1; font-weight: 300; color: var(--accent); }
+.new-tile input[type="text"] { font-size: 0.875rem; padding: 0.42rem 0.65rem; border-radius: 8px; }
+.new-tile button { align-self: flex-start; }
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--label);
+  font-size: 0.875rem;
+}
+.row-label { width: 3.4rem; color: var(--secondary); font-size: 0.875rem; }
+.field-row { align-items: center; }
+.group .field-row + .field-row { margin-top: 0.55rem; }
+.group select { font-size: 0.9375rem; padding: 0.5rem 0.75rem; border-radius: 10px; background: var(--fill); max-width: 22rem; }
+
+/* Drag and drop (app.js). */
+.stash-head[draggable="true"] { cursor: grab; }
+.dragging { opacity: 0.45; }
+.drop-hover {
+  background: var(--accent-soft) !important;
+  box-shadow: inset 0 0 0 2px var(--accent) !important;
+  border-radius: 10px;
+}
+.is-saving { cursor: progress; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(32rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.7rem 1.1rem;
+  border-radius: 12px;
+  background: var(--label);
+  color: var(--page);
+  font-size: 0.875rem;
+  box-shadow: var(--shadow-hover);
+}
+
+/* Error page */
+.error { max-width: 26rem; margin: 20vh auto 0; padding: 0 1.5rem; text-align: center; }
+.error .status { margin: 0; font-size: 3.5rem; font-weight: 700; letter-spacing: -0.03em; color: var(--tertiary); }
+.error .message { color: var(--secondary); margin: 0.4rem 0 1.5rem; }
+
+/* Phones: no sidebar; the home page's folder grid lists every folder. */
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; }
+  .content { padding-top: 1.5rem; }
+  h1 { font-size: 1.875rem; }
+  .tab-domain { display: none; }
+  .share { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .share-table { justify-self: stretch; }
+}
