@@ -4,8 +4,9 @@
   "scripts": {
     "dev": "wrangler dev --port 8787",
     "migrate:local": "wrangler d1 migrations apply tab-shelf --local",
-    "migrate:remote": "wrangler d1 migrations apply tab-shelf --remote",
-    "deploy": "wrangler deploy",
+    "migrate:remote": "node tools/remote.mjs d1 migrations apply tab-shelf --remote",
+    "remote": "node tools/remote.mjs",
+    "deploy": "node tools/remote.mjs deploy",
     "build:ext": "tsc -p extension && node extension/tools/firefox.mjs",
     "test:ext": "tsc -p extension && node --test extension/test/"
   },

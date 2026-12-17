@@ -15,7 +15,9 @@ watch_dir = ["crates/shelf-core/src", "crates/shelf-worker/src", "crates/shelf-w
 [[d1_databases]]
 binding = "DB"
 database_name = "tab-shelf"
-# Replace with the id printed by `npx wrangler d1 create tab-shelf`.
+# Leave the placeholder: local development runs on it, and `npm run deploy`
+# (tools/remote.mjs) looks the real id up by name, so no account's id is
+# committed.
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
