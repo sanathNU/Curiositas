@@ -7,6 +7,7 @@ pub mod error;
 pub mod group;
 pub mod id;
 pub mod model;
+pub mod onetab;
 pub mod shares;
 pub mod sql;
 pub mod stash;

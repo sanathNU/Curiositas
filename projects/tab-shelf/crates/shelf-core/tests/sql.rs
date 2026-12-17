@@ -2,11 +2,14 @@
 //! an in-memory SQLite database, the same engine D1 uses. All data here is
 //! synthetic.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, types::Value as SqlValue};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value as Json};
 use shelf_core::group::{self, group_links, stash_key};
-use shelf_core::model::{Count, FolderSummary, Link, StashTag, Stats, UrlRow};
+use shelf_core::model::{Count, FolderSummary, Link, StashTag, Stats, TrashedLink, UrlRow};
+use shelf_core::onetab;
 use shelf_core::sql::{self, NewLink, Stmt, Value};
 
 const MIGRATIONS: [&str; 4] = [
@@ -549,4 +552,144 @@ fn a_link_moves_into_another_stash_and_stays_put() {
         stats[0].stashes, 1,
         "the footer counts stashes the same way"
     );
+}
+
+fn visit_count(conn: &Connection, link_id: &str) -> i64 {
+    conn.query_row(
+        "SELECT COUNT(*) FROM visits WHERE link_id = ?1",
+        [link_id],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+fn trash_ids(conn: &Connection) -> Vec<String> {
+    query::<TrashedLink>(conn, &sql::list_trash(10))
+        .into_iter()
+        .map(|t| t.id)
+        .collect()
+}
+
+#[test]
+fn trash_hides_links_until_restored_or_purged() {
+    let mut conn = db();
+    for id in ["a", "b", "c"] {
+        run(&conn, &sql::insert_link(&link(id, None, T1))).unwrap();
+    }
+    run(&conn, &sql::record_visit("b", T1)).unwrap();
+
+    // One delete: a and b share its mark. Trashing again changes nothing.
+    run_batch(
+        &mut conn,
+        &[sql::trash_link("a", T2), sql::trash_link("b", T2)],
+    )
+    .unwrap();
+    assert_eq!(run(&conn, &sql::trash_link("a", T3)).unwrap(), 0);
+    let inbox: Vec<Link> = query(&conn, &sql::list_links(None, None));
+    assert_eq!(ids(&inbox), ["c"]);
+    let trash: Vec<TrashedLink> = query(&conn, &sql::list_trash(10));
+    assert_eq!(trash.len(), 2);
+    assert!(trash.iter().all(|t| t.deleted_at == T2));
+    let stats: Vec<Stats> = query(&conn, &sql::stats(T1));
+    assert_eq!((stats[0].links, stats[0].trashed), (1, 2));
+
+    // Undo brings back exactly that delete, in place.
+    run(&conn, &sql::trash_link("c", T3)).unwrap();
+    assert_eq!(run(&conn, &sql::restore_trashed_at(T2, T3)).unwrap(), 2);
+    let inbox: Vec<Link> = query(&conn, &sql::list_links(None, None));
+    assert_eq!(ids(&inbox), ["b", "a"]);
+
+    // One link back by id.
+    assert_eq!(run(&conn, &sql::restore_link("c", T3)).unwrap(), 1);
+    assert_eq!(
+        run(&conn, &sql::restore_link("c", T3)).unwrap(),
+        0,
+        "already back"
+    );
+
+    // Purging drops what was trashed before the cutoff, with its visits.
+    run(&conn, &sql::trash_link("b", T1)).unwrap();
+    run(&conn, &sql::trash_link("c", T3)).unwrap();
+    run_batch(&mut conn, &sql::purge_trash(T2)).unwrap();
+    assert_eq!(trash_ids(&conn), ["c"]);
+    assert_eq!(visit_count(&conn, "b"), 0);
+
+    // Emptying Trash deletes the rest for good; active links stay.
+    run_batch(&mut conn, &sql::empty_trash()).unwrap();
+    assert!(trash_ids(&conn).is_empty());
+    let inbox: Vec<Link> = query(&conn, &sql::list_links(None, None));
+    assert_eq!(ids(&inbox), ["a"]);
+}
+
+const IMPORT_BASE: i64 = 1_797_465_600_000; // 2026-12-17T00:00:00.000Z
+
+#[test]
+fn a_onetab_import_becomes_sessions_and_can_be_undone() {
+    let mut conn = db();
+    run(&conn, &sql::insert_link(&link("old", None, T1))).unwrap();
+    let export = "https://example.org/paper | Already on the shelf\n\
+                  https://example.com/a | A\n\
+                  \n\
+                  https://example.com/b | B\n\
+                  https://example.com/c | C\n";
+    let parsed = onetab::parse(export);
+    let urls: Vec<&str> = parsed
+        .groups
+        .iter()
+        .flatten()
+        .map(|e| e.url.as_str())
+        .collect();
+    let shelved: HashSet<String> = query::<UrlRow>(&conn, &sql::already_shelved(&urls))
+        .into_iter()
+        .map(|r| r.url)
+        .collect();
+    let after = query::<Count>(&conn, &sql::highest_position(None))[0].n;
+    assert_eq!(after, 1);
+    let mut n = 0;
+    let plan = onetab::plan(&parsed, &shelved, IMPORT_BASE, after, || {
+        n += 1;
+        format!("imp{n}")
+    });
+    assert_eq!(plan.already, 1);
+    let rows = serde_json::to_string(&plan.rows).unwrap();
+    let tags = vec!["old-tabs".to_owned()];
+    run_batch(
+        &mut conn,
+        &[
+            sql::insert_import(&rows, None, T3),
+            sql::tag_stashes(&plan.keys, &tags),
+        ],
+    )
+    .unwrap();
+
+    // Newest OneTab group first, then the second, then the shelf's own stash.
+    let groups = group_links(query::<Link>(&conn, &sql::list_links(None, None)));
+    let titles: Vec<Vec<&str>> = groups
+        .iter()
+        .map(|g| g.links.iter().map(|l| l.title.as_str()).collect())
+        .collect();
+    assert_eq!(
+        titles,
+        [vec!["A"], vec!["B", "C"], vec!["A synthetic paper"]]
+    );
+    assert_eq!(groups[0].stashed_from.as_deref(), Some(onetab::FROM_ONETAB));
+    let keys: Vec<&str> = plan.keys.iter().map(String::as_str).collect();
+    let tagged: Vec<StashTag> = query(&conn, &sql::stash_tags_for(&keys));
+    assert_eq!(tagged.len(), 2);
+    assert!(tagged.iter().all(|t| t.tag == "old-tabs"));
+
+    // Pages: the two highest positions, then the rest below them.
+    let first: Vec<Link> = query(&conn, &sql::list_links_page(None, Some(2), None));
+    assert_eq!(ids(&first), ["imp3", "imp2"], "A (newest group) is highest");
+    let lowest = first.last().unwrap().position;
+    let rest: Vec<Link> = query(&conn, &sql::list_links_page(None, Some(2), Some(lowest)));
+    assert_eq!(ids(&rest), ["imp1", "old"]);
+
+    // Undo import trashes exactly the imported links, as one delete.
+    let span = (plan.span.0.as_str(), plan.span.1.as_str());
+    assert_eq!(query::<Count>(&conn, &sql::count_import(span))[0].n, 3);
+    run(&conn, &sql::trash_import(span, T3)).unwrap();
+    let left: Vec<Link> = query(&conn, &sql::list_links(None, None));
+    assert_eq!(ids(&left), ["old"]);
+    assert_eq!(run(&conn, &sql::restore_trashed_at(T3, T3)).unwrap(), 3);
 }

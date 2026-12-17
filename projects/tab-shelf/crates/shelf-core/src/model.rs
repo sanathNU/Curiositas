@@ -66,6 +66,9 @@ pub struct Stats {
     pub opened_this_week: i64,
     /// The oldest `stashed_at` on the shelf.
     pub since: Option<String>,
+    /// Links in Trash.
+    #[serde(default)]
+    pub trashed: i64,
 }
 
 /// A registered Access service token, as the auth check needs it.
@@ -88,6 +91,18 @@ impl Token {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct UrlRow {
     pub url: String,
+}
+
+/// A link in Trash, as [`crate::sql::list_trash`] lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TrashedLink {
+    pub id: String,
+    /// Where it was: a folder, or `None` for the Inbox.
+    pub folder_id: Option<String>,
+    pub url: String,
+    pub title: String,
+    /// When it went to Trash; shared by every link of one delete.
+    pub deleted_at: String,
 }
 
 /// A single `COUNT(*)` result.

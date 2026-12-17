@@ -23,6 +23,12 @@ impl From<String> for Value {
     }
 }
 
+impl From<f64> for Value {
+    fn from(x: f64) -> Self {
+        Value::Real(x)
+    }
+}
+
 impl From<i64> for Value {
     fn from(n: i64) -> Self {
         Value::Int(n)
@@ -182,12 +188,106 @@ pub fn insert_link(link: &NewLink<'_>) -> Stmt {
 /// Active links in a folder (`None` = Inbox), newest (last in shelf order)
 /// first, so a `limit` keeps the most recent. `None` returns all of them.
 pub fn list_links(folder_id: Option<&str>, limit: Option<u32>) -> Stmt {
+    list_links_page(folder_id, limit, None)
+}
+
+/// Like [`list_links`], but only links below position `before`: the next
+/// page, when `before` is the lowest position of the page shown.
+pub fn list_links_page(folder_id: Option<&str>, limit: Option<u32>, before: Option<f64>) -> Stmt {
     Stmt::new(
         link_select!(
             "WHERE folder_id IS ?1 AND archived_at IS NULL AND deleted_at IS NULL \
+               AND (?3 IS NULL OR position < ?3) \
              ORDER BY position DESC LIMIT ?2"
         ),
-        vec![folder_id.into(), limit.map_or(-1, i64::from).into()],
+        vec![
+            folder_id.into(),
+            limit.map_or(-1, i64::from).into(),
+            before.into(),
+        ],
+    )
+}
+
+/// The highest position in a folder (`None` = Inbox), trashed links
+/// included, rounded down; 0 if it's empty. A [`crate::model::Count`] row.
+pub fn highest_position(folder_id: Option<&str>) -> Stmt {
+    Stmt::new(
+        "SELECT CAST(COALESCE(MAX(position), 0) AS INTEGER) AS n FROM links WHERE folder_id IS ?1",
+        vec![folder_id.into()],
+    )
+}
+
+/// Inserts imported links into a folder (`None` = Inbox), all from OneTab.
+/// `rows_json` is a JSON array of [`crate::onetab::Row`], at most
+/// [`crate::onetab::ROWS_PER_STATEMENT`] of them.
+pub fn insert_import(rows_json: &str, folder_id: Option<&str>, now: &str) -> Stmt {
+    Stmt::new(
+        "INSERT INTO links (id, folder_id, url, title, position, stashed_at, stashed_from, updated_at) \
+         SELECT json_extract(value, '$.id'), ?2, json_extract(value, '$.url'), \
+                json_extract(value, '$.title'), json_extract(value, '$.position'), \
+                json_extract(value, '$.at'), ?4, ?3 \
+         FROM json_each(?1)",
+        vec![
+            rows_json.into(),
+            folder_id.into(),
+            now.into(),
+            crate::onetab::FROM_ONETAB.into(),
+        ],
+    )
+}
+
+/// [`insert_import`] statements for all of `rows`,
+/// [`crate::onetab::ROWS_PER_STATEMENT`] at a time. Run as one batch.
+pub fn insert_import_all(
+    rows: &[crate::onetab::Row],
+    folder_id: Option<&str>,
+    now: &str,
+) -> Vec<Stmt> {
+    rows.chunks(crate::onetab::ROWS_PER_STATEMENT)
+        .map(|chunk| {
+            let json = serde_json::to_string(chunk).unwrap_or_else(|_| "[]".to_owned());
+            insert_import(&json, folder_id, now)
+        })
+        .collect()
+}
+
+/// Gives every one of `stash_keys` all of `tags`, in one statement.
+pub fn tag_stashes(stash_keys: &[String], tags: &[String]) -> Stmt {
+    let keys = serde_json::to_string(stash_keys).unwrap_or_else(|_| "[]".to_owned());
+    let tags = serde_json::to_string(tags).unwrap_or_else(|_| "[]".to_owned());
+    Stmt::new(
+        "INSERT OR IGNORE INTO stash_tags (stash_key, tag) \
+         SELECT k.value, t.value FROM json_each(?1) k, json_each(?2) t",
+        vec![keys.into(), tags.into()],
+    )
+}
+
+/// How many links of one import (`span`, from [`crate::onetab::Plan`]) are
+/// still on the shelf. A [`crate::model::Count`] row.
+pub fn count_import(span: (&str, &str)) -> Stmt {
+    Stmt::new(
+        "SELECT COUNT(*) AS n FROM links \
+         WHERE stashed_from = ?3 AND stashed_at BETWEEN ?1 AND ?2 AND deleted_at IS NULL",
+        vec![
+            span.0.into(),
+            span.1.into(),
+            crate::onetab::FROM_ONETAB.into(),
+        ],
+    )
+}
+
+/// Moves what is left of one import to Trash, as one delete (mark `now`),
+/// so the Trash notice's Undo brings it back.
+pub fn trash_import(span: (&str, &str), now: &str) -> Stmt {
+    Stmt::new(
+        "UPDATE links SET deleted_at = ?3, updated_at = ?3, version = version + 1 \
+         WHERE stashed_from = ?4 AND stashed_at BETWEEN ?1 AND ?2 AND deleted_at IS NULL",
+        vec![
+            span.0.into(),
+            span.1.into(),
+            now.into(),
+            crate::onetab::FROM_ONETAB.into(),
+        ],
     )
 }
 
@@ -266,6 +366,75 @@ pub fn move_link_to_stash(link_id: &str, stash_key: &str, now: &str) -> Stmt {
     )
 }
 
+/// How long a link stays in Trash before [`purge_trash`] deletes it for good.
+pub const TRASH_KEEP_DAYS: i64 = 30;
+
+/// Moves a link to Trash. `now` doubles as the delete's mark: every link
+/// trashed by one action shares it, so Undo ([`restore_trashed_at`]) brings
+/// back exactly those. A link already in Trash keeps its mark.
+pub fn trash_link(link_id: &str, now: &str) -> Stmt {
+    Stmt::new(
+        "UPDATE links SET deleted_at = ?2, updated_at = ?2, version = version + 1 \
+         WHERE id = ?1 AND deleted_at IS NULL",
+        vec![link_id.into(), now.into()],
+    )
+}
+
+/// Brings back every link that one delete moved to Trash, in its old place.
+pub fn restore_trashed_at(deleted_at: &str, now: &str) -> Stmt {
+    Stmt::new(
+        "UPDATE links SET deleted_at = NULL, updated_at = ?2, version = version + 1 \
+         WHERE deleted_at = ?1",
+        vec![deleted_at.into(), now.into()],
+    )
+}
+
+/// Brings one link back from Trash, in its old place.
+pub fn restore_link(link_id: &str, now: &str) -> Stmt {
+    Stmt::new(
+        "UPDATE links SET deleted_at = NULL, updated_at = ?2, version = version + 1 \
+         WHERE id = ?1 AND deleted_at IS NOT NULL",
+        vec![link_id.into(), now.into()],
+    )
+}
+
+/// Deletes for good the links trashed before `cutoff`, visits first. Run as
+/// one batch.
+pub fn purge_trash(cutoff: &str) -> Vec<Stmt> {
+    vec![
+        Stmt::new(
+            "DELETE FROM visits WHERE link_id IN \
+               (SELECT id FROM links WHERE deleted_at IS NOT NULL AND deleted_at < ?1)",
+            vec![cutoff.into()],
+        ),
+        Stmt::new(
+            "DELETE FROM links WHERE deleted_at IS NOT NULL AND deleted_at < ?1",
+            vec![cutoff.into()],
+        ),
+    ]
+}
+
+/// Deletes every link in Trash for good, visits first. Run as one batch.
+pub fn empty_trash() -> Vec<Stmt> {
+    vec![
+        Stmt::new(
+            "DELETE FROM visits WHERE link_id IN (SELECT id FROM links WHERE deleted_at IS NOT NULL)",
+            Vec::new(),
+        ),
+        Stmt::new("DELETE FROM links WHERE deleted_at IS NOT NULL", Vec::new()),
+    ]
+}
+
+/// Links in Trash, most recently deleted first, as
+/// [`crate::model::TrashedLink`] rows.
+pub fn list_trash(limit: u32) -> Stmt {
+    Stmt::new(
+        "SELECT id, folder_id, url, title, deleted_at FROM links \
+         WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, position DESC LIMIT ?1",
+        vec![i64::from(limit).into()],
+    )
+}
+
 /// Adds tags to a stash, keeping any it has.
 pub fn add_stash_tags(stash_key: &str, tags: &[String]) -> Vec<Stmt> {
     tags.iter()
@@ -328,7 +497,8 @@ pub fn stats(week_ago: &str) -> Stmt {
            (SELECT COUNT(*) FROM links WHERE archived_at IS NOT NULL AND deleted_at IS NULL) AS archived, \
            (SELECT COUNT(*) FROM links WHERE deleted_at IS NULL AND stashed_at >= ?1) AS stashed_this_week, \
            (SELECT COUNT(*) FROM visits WHERE visited_at >= ?1) AS opened_this_week, \
-           (SELECT MIN(stashed_at) FROM links WHERE deleted_at IS NULL) AS since",
+           (SELECT MIN(stashed_at) FROM links WHERE deleted_at IS NULL) AS since, \
+           (SELECT COUNT(*) FROM links WHERE deleted_at IS NOT NULL) AS trashed",
         vec![week_ago.into()],
     )
 }
