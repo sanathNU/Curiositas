@@ -7,30 +7,31 @@ import { isStashable } from "./logic.js";
 import { isShelveRequest } from "./messages.js";
 import { loadSettings } from "./settings.js";
 import { handleShelveRequest, shelve, toTabInfo } from "./stash.js";
+import { ext } from "./ext.js";
 
 const MENU_SHELVE = "shelve-selected";
 const MENU_SHELVE_CLOSE = "shelve-close-selected";
 const MENU_OPEN_SHELF = "open-shelf";
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: MENU_SHELVE, title: "Shelve selected tabs to Inbox", contexts: ["action"] });
-    chrome.contextMenus.create({
+ext.runtime.onInstalled.addListener(() => {
+  ext.contextMenus.removeAll(() => {
+    ext.contextMenus.create({ id: MENU_SHELVE, title: "Shelve selected tabs to Inbox", contexts: ["action"] });
+    ext.contextMenus.create({
       id: MENU_SHELVE_CLOSE,
       title: "Shelve and close selected tabs",
       contexts: ["action"],
     });
-    chrome.contextMenus.create({ id: MENU_OPEN_SHELF, title: "Open the shelf", contexts: ["action"] });
+    ext.contextMenus.create({ id: MENU_OPEN_SHELF, title: "Open the shelf", contexts: ["action"] });
   });
 });
 
-chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-  if (sender.id !== chrome.runtime.id || !isShelveRequest(message)) return false;
+ext.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+  if (sender.id !== ext.runtime.id || !isShelveRequest(message)) return false;
   void handleShelveRequest(message).then(sendResponse);
   return true; // answers asynchronously
 });
 
-chrome.contextMenus.onClicked.addListener((info) => {
+ext.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === MENU_SHELVE) void shelveSelected(false);
   if (info.menuItemId === MENU_SHELVE_CLOSE) void shelveSelected(true);
   if (info.menuItemId === MENU_OPEN_SHELF) void openShelf();
@@ -38,7 +39,7 @@ chrome.contextMenus.onClicked.addListener((info) => {
 
 async function shelveSelected(close: boolean): Promise<void> {
   const settings = await loadSettings();
-  const highlighted = toTabInfo(await chrome.tabs.query({ currentWindow: true, highlighted: true }));
+  const highlighted = toTabInfo(await ext.tabs.query({ currentWindow: true, highlighted: true }));
   const tabs = highlighted.filter((t) => isStashable(t.url));
   if (tabs.length === 0) return;
   try {
@@ -56,20 +57,20 @@ async function shelveSelected(close: boolean): Promise<void> {
 
 async function openShelf(): Promise<void> {
   const { serverUrl } = await loadSettings();
-  await chrome.tabs.create({ url: serverUrl });
+  await ext.tabs.create({ url: serverUrl });
 }
 
 /** A red "!" with the problem as the tooltip. */
 async function setBadge(problem: string): Promise<void> {
-  await chrome.action.setBadgeBackgroundColor({ color: "#ff3b30" });
-  await chrome.action.setBadgeText({ text: "!" });
-  await chrome.action.setTitle({ title: `Tab Shelf: ${problem}` });
+  await ext.action.setBadgeBackgroundColor({ color: "#ff3b30" });
+  await ext.action.setBadgeText({ text: "!" });
+  await ext.action.setTitle({ title: `Tab Shelf: ${problem}` });
 }
 
 /** A green check for two seconds, so a shelve that leaves tabs open still shows. */
 async function flashDone(): Promise<void> {
-  await chrome.action.setBadgeBackgroundColor({ color: "#34c759" });
-  await chrome.action.setBadgeText({ text: "✓" });
-  await chrome.action.setTitle({ title: "Shelve tabs" });
-  setTimeout(() => void chrome.action.setBadgeText({ text: "" }), 2000);
+  await ext.action.setBadgeBackgroundColor({ color: "#34c759" });
+  await ext.action.setBadgeText({ text: "✓" });
+  await ext.action.setTitle({ title: "Shelve tabs" });
+  setTimeout(() => void ext.action.setBadgeText({ text: "" }), 2000);
 }

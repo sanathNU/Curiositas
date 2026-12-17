@@ -1,5 +1,6 @@
-"""Draws the Tab Shelf toolbar icon (blue rounded square, three white bars)
-as PNGs at 16, 32, 48 and 128 px. Standard library only.
+"""Draws the Tab Shelf toolbar icon (a graphite rounded square with a row of
+three tabs on a shelf, the same picture as the shelf's favicon.svg) as PNGs
+at 16, 32, 48 and 128 px. Standard library only.
 
 Run from the extension folder:  uv run --no-project python tools/make_icons.py
 """
@@ -12,28 +13,82 @@ from pathlib import Path
 
 SIZES = (16, 32, 48, 128)
 SUPERSAMPLE = 4
-TOP = (0x47, 0xA6, 0xFF)
-BOTTOM = (0x00, 0x71, 0xE3)
-# Bars as (x0, y0, x1, y1) in fractions of the icon size.
-BARS = ((0.25, 0.28, 0.75, 0.36), (0.25, 0.46, 0.75, 0.54), (0.25, 0.64, 0.58, 0.72))
-CORNER = 0.23
+# Shapes are drawn on a 32-unit grid, like crates/shelf-worker/assets/favicon.svg.
+GRID = 32.0
+GRAPHITE = (0x2C, 0x2C, 0x2E)
+WHITE = (0xFF, 0xFF, 0xFF)
+BACK_TAB_ALPHA = 0.45
+
+Point = tuple[float, float]
 
 
-def inside_rounded_square(x: float, y: float) -> bool:
-    """True if (x, y), in unit coordinates, lies inside the rounded square."""
-    cx = min(max(x, CORNER), 1 - CORNER)
-    cy = min(max(y, CORNER), 1 - CORNER)
-    return (x - cx) ** 2 + (y - cy) ** 2 <= CORNER**2
+def quad(p0: Point, ctrl: Point, p1: Point, steps: int = 8) -> list[Point]:
+    """Points along a quadratic Bezier from p0 (excluded) to p1."""
+    points = []
+    for i in range(1, steps + 1):
+        t = i / steps
+        u = 1 - t
+        points.append(
+            (
+                u * u * p0[0] + 2 * u * t * ctrl[0] + t * t * p1[0],
+                u * u * p0[1] + 2 * u * t * ctrl[1] + t * t * p1[1],
+            )
+        )
+    return points
+
+
+def tab(left: float, right: float, top: float, inset: float, bend: float) -> list[Point]:
+    """A browser-tab outline standing on y = 21.5: slanted sides, rounded top.
+
+    `inset` is how far each side leans in between the base and the start of
+    the curve; `bend` is the size of the rounded top corners.
+    """
+    base = 21.5
+    side_top = top + bend
+    a = (left, base)
+    b = (left + inset, side_top)
+    c = (left + inset + bend + 0.4, top)
+    d = (right - inset - bend - 0.4, top)
+    e = (right - inset, side_top)
+    f = (right, base)
+    return [a, b, *quad(b, (b[0] + 0.4, top), c), d, *quad(d, (e[0] - 0.4, top), e), f]
+
+
+# The same outlines as favicon.svg's three paths.
+BACK_TABS = (tab(4.8, 15.8, 12.0, 2.0, 1.6), tab(16.2, 27.2, 12.0, 2.0, 1.6))
+FRONT_TAB = tab(10.0, 22.0, 9.0, 2.1, 1.8)
+
+
+def inside_polygon(x: float, y: float, polygon: list[Point]) -> bool:
+    """Even-odd ray casting."""
+    inside = False
+    j = len(polygon) - 1
+    for i, (xi, yi) in enumerate(polygon):
+        xj, yj = polygon[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def inside_rounded_rect(x: float, y: float, x0: float, y0: float, x1: float, y1: float, r: float) -> bool:
+    """True if (x, y) lies inside the rectangle with corner radius r."""
+    cx = min(max(x, x0 + r), x1 - r)
+    cy = min(max(y, y0 + r), y1 - r)
+    return x0 <= x <= x1 and y0 <= y <= y1 and (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
 
 def sample(x: float, y: float) -> tuple[int, int, int, int]:
     """Colour (RGBA) of the icon at unit coordinates (x, y)."""
-    if not inside_rounded_square(x, y):
+    gx, gy = x * GRID, y * GRID
+    if not inside_rounded_rect(gx, gy, 1.0, 1.0, 31.0, 31.0, 7.5):
         return (0, 0, 0, 0)
-    if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in BARS):
-        return (255, 255, 255, 255)
-    r, g, b = (round(t + (u - t) * y) for t, u in zip(TOP, BOTTOM))
-    return (r, g, b, 255)
+    if inside_polygon(gx, gy, FRONT_TAB) or inside_rounded_rect(gx, gy, 4.0, 21.0, 28.0, 24.2, 1.6):
+        return (*WHITE, 255)
+    if any(inside_polygon(gx, gy, back) for back in BACK_TABS):
+        r, g, b = (round(c + (w - c) * BACK_TAB_ALPHA) for c, w in zip(GRAPHITE, WHITE))
+        return (r, g, b, 255)
+    return (*GRAPHITE, 255)
 
 
 def render(size: int) -> bytes:

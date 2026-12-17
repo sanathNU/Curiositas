@@ -6,7 +6,7 @@
     "migrate:local": "wrangler d1 migrations apply tab-shelf --local",
     "migrate:remote": "wrangler d1 migrations apply tab-shelf --remote",
     "deploy": "wrangler deploy",
-    "build:ext": "tsc -p extension",
+    "build:ext": "tsc -p extension && node extension/tools/firefox.mjs",
     "test:ext": "tsc -p extension && node --test extension/test/"
   },
   "devDependencies": {

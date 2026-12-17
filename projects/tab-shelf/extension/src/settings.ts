@@ -1,4 +1,6 @@
-// Extension settings, kept in chrome.storage.local (never synced).
+// Extension settings, kept in the extension's local storage (never synced).
+
+import { ext } from "./ext.js";
 
 export interface Settings {
   /** Where the shelf runs, without a trailing slash. */
@@ -14,23 +16,36 @@ export interface Settings {
   lastFolderId: string;
 }
 
+/**
+ * A label for this browser until one is set in Options, so stashes say
+ * where they came from: "firefox", "brave", "edge" or "chrome".
+ */
+export function defaultDevice(): string {
+  const nav = globalThis.navigator as (Navigator & { brave?: unknown }) | undefined;
+  const agent = nav?.userAgent ?? "";
+  if (agent.includes("Firefox/")) return "firefox";
+  if (nav?.brave !== undefined) return "brave";
+  if (agent.includes("Edg/")) return "edge";
+  return "chrome";
+}
+
 export const DEFAULTS: Settings = {
   serverUrl: "http://localhost:8787",
   clientId: "",
   clientSecret: "",
-  device: "chrome",
+  device: defaultDevice(),
   neverStash: "",
   lastFolderId: "",
 };
 
 export async function loadSettings(): Promise<Settings> {
   // Passing defaults returns them for keys that were never saved.
-  const stored = await chrome.storage.local.get({ ...DEFAULTS } as Record<string, unknown>);
+  const stored = await ext.storage.local.get({ ...DEFAULTS } as Record<string, unknown>);
   return { ...DEFAULTS, ...(stored as Partial<Settings>) };
 }
 
 export async function saveSettings(changes: Partial<Settings>): Promise<void> {
-  await chrome.storage.local.set(changes);
+  await ext.storage.local.set(changes);
 }
 
 /**

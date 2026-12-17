@@ -8,6 +8,7 @@ import { defaultChoices, parseRules, type Choice, type Reason, type TabInfo } fr
 import type { ShelveReply, ShelveRequest } from "./messages.js";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { toTabInfo, type ShelveOutcome } from "./stash.js";
+import { ext } from "./ext.js";
 
 /** How long a "Shelved" message stays up before the popup closes itself. */
 const DONE_DELAY_MS = 1200;
@@ -49,7 +50,7 @@ const ui = {
 
 async function main(): Promise<void> {
   const settings = await loadSettings();
-  const tabs = toTabInfo(await chrome.tabs.query({ currentWindow: true }));
+  const tabs = toTabInfo(await ext.tabs.query({ currentWindow: true }));
   const state: State = {
     settings,
     tabs,
@@ -189,12 +190,19 @@ async function doShelve(state: State, close: boolean): Promise<void> {
   }
 }
 
+/**
+ * Usually the service worker still runs an older build of the extension:
+ * Chrome swaps it only when the extension is reloaded.
+ */
+const NO_ANSWER =
+  "The extension's background worker didn't answer. Reload Tab Shelf in chrome://extensions, then try again.";
+
 async function sendShelve(request: ShelveRequest): Promise<ShelveReply> {
   try {
-    const reply = await chrome.runtime.sendMessage<ShelveRequest, ShelveReply | undefined>(request);
-    return reply ?? { ok: false, message: "The extension's background worker didn't answer." };
+    const reply = await ext.runtime.sendMessage<ShelveRequest, ShelveReply | undefined>(request);
+    return reply ?? { ok: false, message: NO_ANSWER };
   } catch {
-    return { ok: false, message: "The extension's background worker didn't answer." };
+    return { ok: false, message: NO_ANSWER };
   }
 }
 
@@ -220,7 +228,7 @@ function setBusy(state: State, busy: boolean): void {
 }
 
 async function reloadTabs(state: State): Promise<void> {
-  state.tabs = toTabInfo(await chrome.tabs.query({ currentWindow: true }));
+  state.tabs = toTabInfo(await ext.tabs.query({ currentWindow: true }));
   state.choices = defaultChoices(state.tabs, parseRules(state.settings.neverStash), state.settings.serverUrl);
   renderTabs(state);
 }
@@ -229,8 +237,8 @@ function wireEvents(state: State): void {
   ui.shelve.addEventListener("click", () => void doShelve(state, false));
   ui.shelveClose.addEventListener("click", () => void doShelve(state, true));
   ui.toggleAll.addEventListener("click", () => toggleAll(state));
-  ui.openShelf.addEventListener("click", () => void chrome.tabs.create({ url: state.settings.serverUrl }));
-  ui.settings.addEventListener("click", () => void chrome.runtime.openOptionsPage());
+  ui.openShelf.addEventListener("click", () => void ext.tabs.create({ url: state.settings.serverUrl }));
+  ui.settings.addEventListener("click", () => void ext.runtime.openOptionsPage());
   document.addEventListener("keydown", (event) => onKey(event, state));
 }
 

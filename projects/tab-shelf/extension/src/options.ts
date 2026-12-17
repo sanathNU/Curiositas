@@ -1,9 +1,10 @@
 // Settings page: shelf address, Access service token, device label,
-// never-stash list. Saving a non-local address asks Chrome for permission to
-// reach that one origin.
+// never-stash list. Saving asks the browser for permission to reach that one
+// origin; in Chrome the local shelf's (localhost:8787) is granted already.
 
 import { listFolders, ShelfApiError } from "./api.js";
-import { loadSettings, normalizeServerUrl, saveSettings, type Settings } from "./settings.js";
+import { defaultDevice, loadSettings, normalizeServerUrl, saveSettings, type Settings } from "./settings.js";
+import { ext, isFirefox } from "./ext.js";
 
 type Field = "serverUrl" | "clientId" | "clientSecret" | "device" | "neverStash";
 const FIELDS: Field[] = ["serverUrl", "clientId", "clientSecret", "device", "neverStash"];
@@ -27,6 +28,7 @@ const status = document.getElementById("status") as HTMLParagraphElement;
 async function main(): Promise<void> {
   const settings = await loadSettings();
   for (const field of FIELDS) input(field).value = settings[field];
+  input("device").placeholder = defaultDevice();
   button("save").addEventListener("click", () => void save());
   button("test").addEventListener("click", () => void test());
 }
@@ -38,11 +40,18 @@ function readForm(): Partial<Settings> | null {
     show("The address must start with https:// (or http://localhost for development).", "error");
     return null;
   }
+  if (isFirefox && serverUrl.startsWith("http://")) {
+    show(
+      "Firefox can't limit an extension to one port on localhost, so here Tab Shelf only talks to an https shelf, such as the deployed one.",
+      "error",
+    );
+    return null;
+  }
   return {
     serverUrl,
     clientId: input("clientId").value.trim(),
     clientSecret: input("clientSecret").value.trim(),
-    device: input("device").value.trim() || "chrome",
+    device: input("device").value.trim() || defaultDevice(),
     neverStash: input("neverStash").value,
   };
 }
@@ -50,8 +59,10 @@ function readForm(): Partial<Settings> | null {
 async function save(): Promise<boolean> {
   const changes = readForm();
   if (!changes?.serverUrl) return false;
-  if (!(await ensureHostPermission(changes.serverUrl))) {
-    show("Chrome needs permission to reach that address. Nothing was saved.", "error");
+  // Asked before any await: Firefox grants permissions only to a request
+  // made while the click is still being handled.
+  if (!(await requestHostPermission(changes.serverUrl))) {
+    show("The browser needs permission to reach that address. Nothing was saved.", "error");
     return false;
   }
   await saveSettings(changes);
@@ -70,11 +81,16 @@ async function test(): Promise<void> {
   }
 }
 
-/** localhost is granted in the manifest; anything else is asked for once. */
-async function ensureHostPermission(origin: string): Promise<boolean> {
-  const pattern = `${origin}/*`;
-  if (await chrome.permissions.contains({ origins: [pattern] })) return true;
-  return chrome.permissions.request({ origins: [pattern] });
+/**
+ * Resolves true at once, without a prompt, if the origin is granted already.
+ * Chrome gets the exact origin, port included. Firefox accepts a pattern with
+ * a port but then matches nothing with it (bug 1362809), so there the
+ * pattern names the https host alone; readForm keeps http out of Firefox.
+ */
+function requestHostPermission(origin: string): Promise<boolean> {
+  const url = new URL(origin);
+  const pattern = isFirefox ? `${url.protocol}//${url.hostname}/*` : `${url.origin}/*`;
+  return ext.permissions.request({ origins: [pattern] });
 }
 
 function show(message: string, kind: "error" | "info"): void {

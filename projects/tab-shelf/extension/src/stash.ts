@@ -5,6 +5,7 @@ import { ShelfApiError, stash, type StashResult } from "./api.js";
 import { buildBody, closesWholeWindow, tabsToClose, type TabInfo } from "./logic.js";
 import type { ShelveReply, ShelveRequest } from "./messages.js";
 import { loadSettings, type Settings } from "./settings.js";
+import { ext } from "./ext.js";
 
 export interface ShelveOutcome extends StashResult {
   closed: number;
@@ -50,12 +51,12 @@ export async function shelve(tabs: TabInfo[], settings: Settings, options: Shelv
   const closing = tabsToClose(tabs, result.skipped.map((s) => s.url));
   const first = tabs[0];
   if (closing.length > 0 && first) {
-    const windowTabs = await chrome.tabs.query({ windowId: first.windowId });
+    const windowTabs = await ext.tabs.query({ windowId: first.windowId });
     const windowIds = windowTabs.flatMap((t) => (t.id === undefined ? [] : [t.id]));
     if (closesWholeWindow(windowIds, closing)) {
-      await chrome.tabs.create({ windowId: first.windowId, url: settings.serverUrl, active: true });
+      await ext.tabs.create({ windowId: first.windowId, url: settings.serverUrl, active: true });
     }
-    await chrome.tabs.remove(closing);
+    await ext.tabs.remove(closing);
   }
   return { ...result, closed: closing.length };
 }
