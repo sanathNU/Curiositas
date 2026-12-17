@@ -16,32 +16,53 @@ Tests: `cargo test -p shelf-core` (native, including the real migration run in S
 
 ## First deploy
 
+Run every command from this folder; the `npm run` scripts exist only here.
+
 1. **Log in:** `npx wrangler login` (opens the browser).
-2. **Create the database:** `npx wrangler d1 create tab-shelf`. Put the printed `database_id` into `wrangler.toml`.
-3. **Create the tables:** `npm run migrate:remote`. To start from the local shelf instead of an empty one, skip that command and copy the local database up while the remote one is still empty. The export carries the tables, the rows and the record of applied migrations:
+2. **Save the local shelf** (skip for an empty start). Do this before step 3: wrangler keeps local data per database id, so once `wrangler.toml` holds the real id, local commands open a new, empty database.
 
    ```bash
    npx wrangler d1 export tab-shelf --local --output ~/tab-shelf-export.sql
-   npx wrangler d1 execute tab-shelf --remote --file ~/tab-shelf-export.sql
-   rm ~/tab-shelf-export.sql   # it holds every stashed link
    ```
-4. **Deploy:** `npm run deploy`. It prints `https://tab-shelf.<your-subdomain>.workers.dev`. Until steps 5 and 6 are done, the Worker answers every request with 403; it fails closed without its Access settings.
-5. **Turn on Access** in the Cloudflare dashboard: *Workers & Pages → tab-shelf → Settings → Domains & Routes*, then *Enable Cloudflare Access* next to `workers.dev`. Under *Manage Cloudflare Access*:
-   - Policy: *Allow* your email only.
-   - Login method: GitHub or Google with MFA, or one-time PIN.
-   - Session duration: 24 hours.
-   - Note the application's **AUD tag** (on the application's overview) and your **team domain** (`https://<team>.cloudflareaccess.com`, under Zero Trust settings).
-6. **Give the Worker its three secrets** (kept out of the repo):
+3. **Create the database:** `npx wrangler d1 create tab-shelf`. Put the printed `database_id` into `wrangler.toml`. If wrangler offers to add the database to the config itself, decline: the entry is already there.
+4. **Create the tables:** `npm run migrate:remote`. With an export from step 2, load that instead, while the remote database is still empty. It carries the tables, the rows and the record of applied migrations:
 
    ```bash
-   npx wrangler secret put ACCESS_TEAM_DOMAIN   # https://<team>.cloudflareaccess.com
-   npx wrangler secret put ACCESS_AUD           # the AUD tag
-   npx wrangler secret put OWNER_EMAIL          # the email you log in with
+   npx wrangler d1 execute tab-shelf --remote --file ~/tab-shelf-export.sql
    ```
 
-7. **Open the URL.** Access asks you to log in, then the shelf loads.
+   To keep the same links in local development, load it into the new local database too (`--local` in place of `--remote`, before any `npm run migrate:local`). Delete the file once the deployed shelf shows the links; it holds every stashed link.
+5. **Deploy:** `npm run deploy`. It prints `https://tab-shelf.<your-subdomain>.workers.dev`. Until steps 6 and 7 are done, the Worker answers every request with 403; it fails closed without its Access settings.
+6. **Turn on Access** in the Cloudflare dashboard: *Workers & Pages → tab-shelf → Settings → Domains & Routes*, then *Enable Cloudflare Access* next to `workers.dev`.
+   - **First time only:** Access needs a Zero Trust organization, and the dashboard offers *Set up Zero Trust*. Pick a team name, which becomes `<team>.cloudflareaccess.com` and shows on the login page, so keep it neutral. The Free plan covers this; it may still ask for a payment method.
+   - **Scope: All traffic.** *Previews only* leaves the `workers.dev` address outside Access, and preview URLs are off, so nothing would be protected.
+   - **Policy: only you.** Remove any *Email domain* rule the dialog suggests: for a public mail provider it admits every account there. *Cloudflare account* admits the members of your Cloudflare account. For an exact address, edit the application under Zero Trust → *Access → Applications* → *Policies* and include it with the *Emails* selector.
+   - **Session duration:** 24 hours.
+   - Note the application's **AUD tag** (on its overview in Zero Trust) and the **team domain**, `https://<team>.cloudflareaccess.com`, which the login page's address shows. It is not the JWKS URL, which ends in `/cdn-cgi/access/certs`.
+7. **Give the Worker its three secrets** (kept out of the repo). Piping each value avoids paste mistakes; wrangler reads it from stdin and drops trailing whitespace:
 
-If you get a 403 after logging in, `npx wrangler tail` shows the reason (`access denied: …`), for example a wrong audience or a different login email.
+   ```bash
+   printf '%s' 'https://<team>.cloudflareaccess.com' | npx wrangler secret put ACCESS_TEAM_DOMAIN
+   printf '%s' '<the AUD tag>' | npx wrangler secret put ACCESS_AUD
+   printf '%s' '<the email you log in with>' | npx wrangler secret put OWNER_EMAIL
+   ```
+
+   `OWNER_EMAIL` must match, letter case aside, the email that Access reports for your login at `https://tab-shelf.<your-subdomain>.workers.dev/cdn-cgi/access/get-identity`.
+8. **Open the URL.** Access asks you to log in, then the shelf loads.
+
+### When it answers 403
+
+`npx wrangler tail` prints the reason for each refused request (`access denied: …`). A new secret takes effect at once, without a redeploy.
+
+| Message | Cause |
+|---|---|
+| `Access settings missing; refusing everything` | One of the three secrets isn't set. |
+| `no Cf-Access-Jwt-Assertion header` | Access isn't in front of the Worker: it's off, or its scope is *Previews only*. |
+| `could not fetch Access keys: certs endpoint returned 404` | `ACCESS_TEAM_DOMAIN` isn't a team domain; often it's the whole JWKS URL. |
+| `access token signed with an unknown key` | `ACCESS_TEAM_DOMAIN` names another team. |
+| `access token rejected: wrong issuer` | `ACCESS_TEAM_DOMAIN` is some other address, such as the shelf's own. |
+| `access token rejected: wrong audience` | `ACCESS_AUD` isn't the application's AUD tag. |
+| `access token rejected: not the owner` | The login email differs from `OWNER_EMAIL`; compare it with `get-identity`. |
 
 ## Later deploys
 
@@ -67,7 +88,7 @@ Tabs whose page is already on the shelf (in any folder) are skipped, not stored 
 ### Point it at the deployed shelf
 
 1. **Create a service token:** Cloudflare Zero Trust → *Access* → *Service credentials* → *Service Tokens* → *Create*. Copy the Client ID and Client Secret; the secret is shown once.
-2. **Let it through Access:** in the tab-shelf Access application, add a policy with action *Service Auth* that includes that service token.
+2. **Let it through Access:** in Zero Trust → *Access → Applications*, open the tab-shelf application and add a policy with action *Service Auth* that includes that service token.
 3. **Register it with the shelf** as an extension token (the token-management page comes later):
 
    ```bash
