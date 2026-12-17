@@ -68,14 +68,20 @@ Run every command from this folder; the `npm run` scripts exist only here.
 
 `npm run deploy`. For a new migration file: `npm run migrate:remote` first.
 
-## Chrome extension
+## Importing from OneTab
+
+In OneTab, choose *Export / Import URLs* and copy all the text in the export box. On the shelf, open **Import** in the sidebar, paste it, choose where the links go (by default a new folder named OneTab), and press *Import*. Each OneTab group becomes a session marked "from onetab"; links already on the shelf, repeats, and lines that aren't web links are left out and counted. OneTab's export has no dates, so the sessions are dated at the import, newest group first.
+
+One import takes at most 2,000 links, which keeps the request inside a free Worker's CPU limit. Paste a bigger export a few groups at a time. The notice after an import has *Undo import*, which moves that import's links to Trash.
+
+## Browser extension (Chrome and other Chromium browsers, Firefox)
 
 ### Try it locally
 
-1. Build it: `npm run build:ext` (or `npm run test:ext` to build and run its tests).
-2. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the `extension/` folder. Pin the Tab Shelf icon.
+1. Build it: `npm run build:ext` (or `npm run test:ext` to build and run its tests). This writes `extension/dist/` and the Firefox copy in `extension/firefox/`.
+2. In Chrome or another Chromium-based browser, open its extensions page (`chrome://extensions`, `edge://extensions`, …), turn on **Developer mode**, click **Load unpacked**, and choose the `extension/` folder. Pin the Tab Shelf icon.
 3. With `npm run dev` running, click the icon. The default shelf address is `http://localhost:8787`, which needs no token.
-4. After changing the extension's code, run `npm run build:ext` again and click the reload arrow on its card in `chrome://extensions`.
+4. After changing the extension's code, run `npm run build:ext` again and click the reload arrow on its card. The popup and Options pages pick up changes on their own; the background worker, the manifest and the icons need the reload.
 
 Ways to shelve:
 - **Picker:** click the icon (or press Alt+Shift+S). Untick what you don't want, pick a folder, optionally type tags for the whole stash. **Shelve** (Enter) keeps the tabs open; **Shelve & close** (Shift+Enter) closes them. Keys: `j`/`k` move, `x` toggle, `a` all, `f` folder, `t` tags.
@@ -97,6 +103,20 @@ Tabs whose page is already on the shelf (in any folder) are skipped, not stored 
       VALUES ('ext-chrome', 'chrome', '<client-id>', 'extension', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
    ```
 
-4. **Configure the extension:** right-click its icon → *Options*. Enter the `https://tab-shelf.<your-subdomain>.workers.dev` address, the Client ID and the Client Secret, then *Save*. Chrome asks for permission to reach that address; allow it. *Test connection* should report the number of folders.
+4. **Configure the extension:** right-click its icon → *Options*. Enter the `https://tab-shelf.<your-subdomain>.workers.dev` address (replace the whole field, `http://` included), the Client ID and the Client Secret, then *Save*. The browser asks for permission to reach that address; allow it. *Test connection* should report the number of folders.
 
-To revoke the extension: delete the service token in Cloudflare, or run `UPDATE tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'ext-chrome'` the same way.
+Give each browser its own service token and `tokens` row (`ext-firefox`, `ext-edge`, …, each added to the *Service Auth* policy), so one can be cut off without the others. The device label defaults to the browser's name.
+
+To revoke an extension: delete its service token in Cloudflare, or run `UPDATE tokens SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = 'ext-chrome'` the same way.
+
+### Firefox
+
+`npm run build:ext` also writes `extension/firefox/`: the same code with the manifest Firefox wants. Background code runs there as an event page instead of a service worker, and a fixed add-on id keeps the settings between reloads.
+
+1. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**, and choose `extension/firefox/manifest.json`.
+2. Set it up as above, with its own service token.
+3. After a rebuild, click **Reload** on its entry there.
+
+Firefox drops a temporary add-on when it quits. To keep it installed, have Mozilla sign it (free, as an unlisted add-on on addons.mozilla.org), or use Firefox Developer Edition with `xpinstall.signatures.required` set to false.
+
+**In Firefox, Tab Shelf only talks to an https shelf, such as the deployed one.** Firefox accepts a host permission that names a port, like `http://localhost:8787/*`, but then matches nothing with it ([bug 1362809](https://bugzilla.mozilla.org/show_bug.cgi?id=1362809)), so the shelf's requests fail as cross-origin. A pattern without a port would cover every port on localhost, which would let the extension reach any local service. So the Firefox build gets no localhost permission at all, and its Options page turns `http://` addresses away. Try changes against a local shelf in a Chromium browser, which holds `http://localhost:8787/*` and nothing else on localhost.
