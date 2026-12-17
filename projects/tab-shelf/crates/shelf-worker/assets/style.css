@@ -38,6 +38,7 @@
   --slice-5: #ee7fac;
   --slice-6: #008a17;
   --slice-other: #8e8e93;
+  --danger: #d70015;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -67,6 +68,7 @@
     --slice-5: #e24d8b;
     --slice-6: #0aac23;
     --slice-other: #6e6e73;
+    --danger: #ff6961;
   }
 }
 
@@ -112,17 +114,8 @@ h2 {
   border-bottom: 0.5px solid var(--separator);
 }
 .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 600; font-size: 0.95rem; }
-.logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background:
-    linear-gradient(#fff, #fff) 6px 7px / 12px 2px no-repeat,
-    linear-gradient(#fff, #fff) 6px 11px / 12px 2px no-repeat,
-    linear-gradient(#fff, #fff) 6px 15px / 8px 2px no-repeat,
-    linear-gradient(160deg, #47a6ff, #0071e3);
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.1);
-}
+/* The same picture as the favicon: a row of tabs on a shelf. */
+.logo { display: block; width: 24px; height: 24px; }
 
 /* Shell */
 .shell {
@@ -548,3 +541,73 @@ button:focus-visible, a:focus-visible { outline: none; box-shadow: 0 0 0 3px var
   .share { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .share-table { justify-self: stretch; }
 }
+
+/* Deleting: a trash button at the end of each link row (shown on hover, or
+   always on touch screens), Trash in the sidebar, and the Trash page. */
+.row-delete { flex: none; display: flex; margin: 0 0.15rem 0 0.1rem; }
+.icon-button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tertiary);
+}
+.icon-button .icon { width: 16px; height: 16px; }
+.icon-button:hover { background: var(--fill); color: var(--danger); }
+.tabs li .row-delete { opacity: 0; transition: opacity 100ms; }
+.tabs li:hover .row-delete, .tabs li:focus-within .row-delete { opacity: 1; }
+@media (hover: none) { .tabs li .row-delete { opacity: 0.6; } }
+.trash-glyph, .line-glyph { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item.trash-item { margin-top: 1rem; color: var(--secondary); }
+.nav-item.trash-item.active { color: var(--label); }
+button.danger, .button.danger { color: var(--danger); }
+.notice.undo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.notice.undo a { color: var(--accent); }
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem 0.4rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.trash-list li { display: flex; align-items: center; gap: 0.5rem; }
+.trash-list li + li { border-top: 1px solid var(--separator); }
+.trash-meta { flex: none; color: var(--tertiary); font-size: 0.8125rem; white-space: nowrap; }
+.trash-list form { flex: none; padding: 0.25rem 0.3rem; }
+.trash-actions { margin-top: 1rem; }
+@media (max-width: 760px) { .trash-meta { display: none; } }
+.nav-item.import-item { color: var(--secondary); }
+.nav-item.import-item.active { color: var(--label); }
+
+/* Long lists: a page of links at a time. */
+.pager { display: flex; justify-content: center; gap: 0.6rem; margin: 0.4rem 0 1.4rem; }
+
+/* Import from OneTab. */
+.steps { margin: 0 0 1rem; padding-left: 1.3rem; color: var(--secondary); font-size: 0.9375rem; line-height: 1.6; }
+.steps strong { color: var(--label); font-weight: 600; }
+.import-form { display: grid; gap: 0.75rem; justify-items: start; }
+.import-form textarea {
+  width: 100%;
+  min-height: 15rem;
+  padding: 0.75rem 0.9rem;
+  border: none;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--label);
+  font: 0.8125rem/1.5 var(--mono);
+  resize: vertical;
+}
+.import-form textarea:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.import-form .field-row { display: flex; gap: 0.6rem; width: 100%; }
+.import-form select, .import-form input[type="text"] {
+  font-size: 0.9375rem;
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--label);
+}
+.import-form input[type="text"] { flex: 1; min-width: 0; }

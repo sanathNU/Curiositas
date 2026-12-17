@@ -7,12 +7,13 @@
 // session's card to move it into that session. With a session's Organize
 // panel open, dragging a ticked link takes every ticked link of that session.
 // Drag a folder onto another to put it inside, or onto "Folders" / "Shelf"
-// for the top level.
+// for the top level. Drop links on Trash to delete them; the page that
+// follows offers Undo. Forms marked data-confirm ask before deleting for good.
 (() => {
   "use strict";
 
   const OURS = "application/x-tab-shelf";
-  const TARGETS = "[data-drop-folder], [data-drop-stash]";
+  const TARGETS = "[data-drop-folder], [data-drop-stash], [data-drop-trash]";
   /** @type {{kind: "links", ids: string[], from: string} | {kind: "folder", id: string} | null} */
   let dragged = null;
 
@@ -67,6 +68,7 @@
     if (!dragged || !(event.target instanceof Element)) return null;
     const el = event.target.closest(TARGETS);
     if (!el) return null;
+    if (el.dataset.dropTrash !== undefined) return dragged.kind === "links" ? el : null;
     const session = el.dataset.dropStash;
     if (session !== undefined) {
       return dragged.kind === "links" && session !== dragged.from ? el : null;
@@ -100,6 +102,10 @@
     const el = dropTarget(event);
     if (!el) return;
     event.preventDefault();
+    if (el.dataset.dropTrash !== undefined) {
+      submit("/links/delete", { from: currentFolder(), link: dragged.ids });
+      return;
+    }
     const session = el.dataset.dropStash;
     const where = session !== undefined ? `stash:${session}` : el.dataset.dropFolder;
     const body = new URLSearchParams();
@@ -112,6 +118,38 @@
       body.set("parent", where === "top" ? "" : where);
       void send(`/f/${encodeURIComponent(dragged.id)}/move`, body);
     }
+  });
+
+  /**
+   * Submits a real form, so the browser follows the redirect to the page
+   * after (which, after a delete, offers Undo).
+   * @param {string} action
+   * @param {Record<string, string | string[]>} fields
+   */
+  function submit(action, fields) {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = action;
+    form.hidden = true;
+    for (const [name, value] of Object.entries(fields)) {
+      for (const one of [value].flat()) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = one;
+        form.append(input);
+      }
+    }
+    document.body.append(form);
+    document.body.classList.add("is-saving");
+    form.submit();
+  }
+
+  // Asks before a form that deletes for good (Empty Trash).
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    const question = form instanceof HTMLFormElement ? form.dataset.confirm : undefined;
+    if (question && !window.confirm(question)) event.preventDefault();
   });
 
   /** Posts the same form the page's own controls post, then shows the result. */

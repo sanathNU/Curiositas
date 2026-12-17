@@ -11,17 +11,20 @@
 //! `<details>` element whose per-link checkboxes show only while it is open
 //! (CSS), and opens are reported by the links' `ping` attribute. `/app.js`
 //! adds drag and drop on top, using the `data-drop-folder`, `data-drop-stash`,
-//! `data-folder`, `data-link` and `data-links` attributes set here.
+//! `data-drop-trash`, `data-folder`, `data-link` and `data-links` attributes
+//! set here, and asks before a form with `data-confirm` deletes for good.
 
 use maud::{DOCTYPE, Html, html};
 use shelf_core::group::{FROM_WEB, LinkGroup};
-use shelf_core::model::{FolderSummary, Stats};
+use shelf_core::model::{FolderSummary, Stats, TrashedLink};
+use shelf_core::onetab::MAX_IMPORT_LINKS;
 use shelf_core::shares::{self, Slice, SliceOf};
+use shelf_core::sql::TRASH_KEEP_DAYS;
 use shelf_core::tree::{FolderNode, FolderTree};
 use shelf_core::validate::display_domain;
 use worker::{Response, Result};
 
-use crate::routes::{INBOX_CHOICE, STASH_CHOICE};
+use crate::routes::{INBOX_CHOICE, NEW_FOLDER_CHOICE, STASH_CHOICE, TRASH_CHOICE};
 use crate::util::{Clock, pretty_date};
 
 /// What every page shows around its content.
@@ -37,6 +40,29 @@ pub struct View {
     pub clock: Clock,
     /// The page was reached by adding a link that was already on the shelf.
     pub already_shelved: bool,
+    /// The page was reached by a delete, which it offers to undo.
+    pub trashed: Option<Trashed>,
+    /// The page was reached by an import, which it reports.
+    pub imported: Option<Imported>,
+    /// This page lists links below this position: an older page.
+    pub before: Option<f64>,
+}
+
+/// What an import did. `span` is what Undo import needs.
+#[derive(Default)]
+pub struct Imported {
+    pub links: usize,
+    pub sessions: usize,
+    pub on_shelf: usize,
+    pub repeats: usize,
+    pub not_links: usize,
+    pub span: Option<(String, String)>,
+}
+
+/// A delete just made: its mark (the links' `deleted_at`) and its size.
+pub struct Trashed {
+    pub at: String,
+    pub count: usize,
 }
 
 /// Which sidebar entry is the current page.
@@ -44,6 +70,8 @@ pub struct View {
 enum Current<'a> {
     Inbox,
     Folder(&'a str),
+    Trash,
+    Import,
 }
 
 /// Number of colour classes (`tile-0` … `tile-7`) for link tiles.
@@ -77,11 +105,10 @@ pub fn error_page(status: u16, message: &str) -> Result<Response> {
     Ok(Response::from_html(markup.into_string())?.with_status(status))
 }
 
-/// The home page: Inbox first, then the top-level folders. `shown` is how
-/// many Inbox links `inbox` holds; the newest ones, when there are more.
-pub fn home(shelf: &Shelf, inbox: &[LinkGroup], shown: usize, view: &View) -> Html {
+/// The home page: Inbox first, then the top-level folders. `older` is where
+/// the next page of Inbox links starts, if there is one.
+pub fn home(shelf: &Shelf, inbox: &[LinkGroup], older: Option<f64>, view: &View) -> Html {
     let tree = FolderTree::new(&shelf.folders);
-    let shown = to_i64(shown);
     app(
         "Tab Shelf",
         shelf,
@@ -92,12 +119,10 @@ pub fn home(shelf: &Shelf, inbox: &[LinkGroup], shown: usize, view: &View) -> Ht
                 h1 { "Inbox" }
                 p.lead { "Stashed, not filed yet · " (count_label(shelf.inbox_total)) }
             }
-            (notice(view))
+            (notice(view, ""))
             (add_link_form(None))
             (stash_list(inbox, &view.clock, &tree, None))
-            @if shelf.inbox_total > shown {
-                p.footnote { "And " (shelf.inbox_total - shown) " more" }
-            }
+            (pager("/", older, view))
             section.group data-drop-folder=(DROP_TOP) {
                 h2 { "Folders" }
                 (folder_grid(&tree, None))
@@ -106,8 +131,15 @@ pub fn home(shelf: &Shelf, inbox: &[LinkGroup], shown: usize, view: &View) -> Ht
     )
 }
 
-/// One folder: the folders inside it, its links, and its settings.
-pub fn folder(shelf: &Shelf, folder: &FolderSummary, links: &[LinkGroup], view: &View) -> Html {
+/// One folder: the folders inside it, its links (a page at a time; `older`
+/// is where the next page starts), and its settings.
+pub fn folder(
+    shelf: &Shelf,
+    folder: &FolderSummary,
+    links: &[LinkGroup],
+    older: Option<f64>,
+    view: &View,
+) -> Html {
     let tree = FolderTree::new(&shelf.folders);
     let total = tree.get(&folder.id).map_or(folder.link_count, |n| n.total);
     app(
@@ -137,9 +169,10 @@ pub fn folder(shelf: &Shelf, folder: &FolderSummary, links: &[LinkGroup], view: 
                 }
                 (badges(&folder.tags))
             }
-            (notice(view))
+            (notice(view, &folder.id))
             (add_link_form(Some(&folder.id)))
             (stash_list(links, &view.clock, &tree, Some(&folder.id)))
+            (pager(&format!("/f/{}", folder.id), older, view))
             section.group {
                 h2 { "Folders inside" }
                 (folder_grid(&tree, Some(&folder.id)))
@@ -147,6 +180,141 @@ pub fn folder(shelf: &Shelf, folder: &FolderSummary, links: &[LinkGroup], view: 
             (folder_settings(folder, &tree))
         },
     )
+}
+
+/// Links to the newest and the next older page of a long list, when there
+/// are such pages.
+fn pager(path: &str, older: Option<f64>, view: &View) -> Html {
+    html! {
+        @if older.is_some() || view.before.is_some() {
+            nav.pager {
+                @if view.before.is_some() {
+                    a.button.secondary href=(path) { "Newest links" }
+                }
+                @if let Some(before) = older {
+                    a.button.secondary href={ (path) "?before=" (before) } { "Older links" }
+                }
+            }
+        }
+    }
+}
+
+/// Import from OneTab: paste its export, pick where the links go.
+pub fn import(shelf: &Shelf, view: &View) -> Html {
+    let tree = FolderTree::new(&shelf.folders);
+    app(
+        "Import from OneTab",
+        shelf,
+        &tree,
+        Current::Import,
+        html! {
+            header.page-head {
+                h1 { "Import from OneTab" }
+                p.lead {
+                    "Each OneTab group becomes a session. Links already on the shelf are left out."
+                }
+            }
+            (notice(view, ""))
+            ol.steps {
+                li { "In OneTab, choose " strong { "Export / Import URLs" } "." }
+                li { "Copy all the text in the export box." }
+                li { "Paste it here, pick where the links go, and press Import." }
+            }
+            form.import-form method="post" action="/import" {
+                textarea name="text" required rows="12" spellcheck="false" autocomplete="off"
+                    aria-label="OneTab export"
+                    placeholder="https://example.org/article | An article\nhttps://example.com/talk | A talk\n\nhttps://example.net/notes | Notes" {}
+                div.field-row {
+                    span.row-label { "Into" }
+                    select name="into" aria-label="Where the links go" {
+                        option value=(NEW_FOLDER_CHOICE) selected { "A new folder" }
+                        option value=(INBOX_CHOICE) { "Inbox" }
+                        @for node in tree.nodes() {
+                            option value=(node.folder.id) { (node.path) }
+                        }
+                    }
+                    input name="new_folder" type="text" value="OneTab" autocomplete="off"
+                        aria-label="New folder name";
+                }
+                div.field-row {
+                    span.row-label { "Tags" }
+                    input name="tags" type="text" placeholder="Optional, for every session"
+                        autocomplete="off" aria-label="Tags for the imported sessions";
+                }
+                button.primary type="submit" { "Import" }
+            }
+            p.footnote {
+                "OneTab's export has no dates, so the sessions are dated now, newest group "
+                "first, and say \"from onetab\". At most " (MAX_IMPORT_LINKS) " links per import; "
+                "paste a bigger export a few groups at a time."
+            }
+        },
+    )
+}
+
+/// Trash: deleted links, the most recently deleted first, each with where it
+/// was and a Restore button. They go for good after [`TRASH_KEEP_DAYS`] days,
+/// or when Trash is emptied.
+pub fn trash(shelf: &Shelf, links: &[TrashedLink], view: &View) -> Html {
+    let tree = FolderTree::new(&shelf.folders);
+    let total = shelf.stats.as_ref().map_or(0, |s| s.trashed);
+    app(
+        "Trash",
+        shelf,
+        &tree,
+        Current::Trash,
+        html! {
+            header.page-head {
+                h1 { "Trash" }
+                p.lead {
+                    (count_label(total)) " · deleted links stay "
+                    (TRASH_KEEP_DAYS) " days, then go for good"
+                }
+            }
+            (notice(view, TRASH_CHOICE))
+            @if links.is_empty() {
+                p.empty { "Trash is empty." }
+            } @else {
+                ul.trash-list {
+                    @for link in links {
+                        @let domain = display_domain(&link.url);
+                        li {
+                            a.tab href=(link.url) title=(link.url) target="_blank"
+                                rel="noopener noreferrer" {
+                                span class={ "mini tile-" (tile_colour(&domain)) }
+                                    aria-hidden="true" { (monogram(&domain)) }
+                                span.tab-title { (link.title) }
+                                span.tab-domain { (domain) }
+                            }
+                            span.trash-meta {
+                                (place_name(&tree, link.folder_id.as_deref()))
+                                " · deleted " (view.clock.age(&link.deleted_at))
+                            }
+                            form method="post" action="/trash/restore" {
+                                input type="hidden" name="from" value=(TRASH_CHOICE);
+                                input type="hidden" name="link" value=(link.id);
+                                button.secondary.small type="submit" { "Restore" }
+                            }
+                        }
+                    }
+                }
+                @if total > to_i64(links.len()) {
+                    p.footnote { "And " (total - to_i64(links.len())) " more" }
+                }
+                form.trash-actions method="post" action="/trash/empty"
+                    data-confirm={ "Delete " (count_label(total)) " for good? This can't be undone." } {
+                    button.secondary.danger type="submit" { "Empty Trash" }
+                }
+            }
+        },
+    )
+}
+
+/// Where a link lives, as words: its folder's path, or the Inbox.
+fn place_name(tree: &FolderTree<'_>, folder_id: Option<&str>) -> String {
+    folder_id
+        .and_then(|id| tree.get(id))
+        .map_or_else(|| "Inbox".to_owned(), |node| node.path.clone())
 }
 
 /// The page shell: top bar, sidebar, content, and the shelf's footer.
@@ -161,7 +329,7 @@ fn app(
         title,
         html! {
             header.topbar {
-                a.brand href="/" { span.logo aria-hidden="true" {} "Tab Shelf" }
+                a.brand href="/" { img.logo src="/favicon.svg" alt="" width="24" height="24"; "Tab Shelf" }
             }
             div.shell {
                 (sidebar(shelf, tree, current))
@@ -184,6 +352,7 @@ fn document(title: &str, body: Html) -> Html {
                 meta name="referrer" content="same-origin";
                 meta name="color-scheme" content="light dark";
                 title { (title) }
+                link rel="icon" href="/favicon.svg" type="image/svg+xml";
                 link rel="stylesheet" href="/style.css";
                 script src="/app.js" defer {}
             }
@@ -217,6 +386,17 @@ fn sidebar(shelf: &Shelf, tree: &FolderTree<'_>, current: Current<'_>) -> Html {
                 }
                 @if tree.nodes().is_empty() {
                     p.nav-empty { "None yet" }
+                }
+                @let trashed = shelf.stats.as_ref().map_or(0, |s| s.trashed);
+                a.nav-item.trash-item.active[current == Current::Trash]
+                    href={ "/" (TRASH_CHOICE) } data-drop-trash="" title="Drop links here to delete them" {
+                    (trash_icon())
+                    span.name { "Trash" }
+                    @if trashed > 0 { span.count { (trashed) } }
+                }
+                a.nav-item.import-item.active[current == Current::Import] href="/import" {
+                    (import_icon())
+                    span.name { "Import" }
                 }
             }
         }
@@ -314,7 +494,9 @@ fn badges(tags: &[String]) -> Html {
     }
 }
 
-fn notice(view: &View) -> Html {
+/// The one-off line at the top of a page. After a delete it offers Undo,
+/// which goes back to `from` (a folder id, "" for the Inbox, or Trash).
+fn notice(view: &View, from: &str) -> Html {
     html! {
         @if view.already_shelved {
             p.notice role="status" {
@@ -322,7 +504,65 @@ fn notice(view: &View) -> Html {
                 "Its stash is highlighted below."
             }
         }
+        @if let Some(trashed) = &view.trashed {
+            form.notice.undo method="post" action="/trash/restore" role="status" {
+                span {
+                    "Moved " (count_label(to_i64(trashed.count))) " to "
+                    a href={ "/" (TRASH_CHOICE) } { "Trash" } "."
+                }
+                input type="hidden" name="at" value=(trashed.at);
+                input type="hidden" name="from" value=(from);
+                button.secondary.small type="submit" { "Undo" }
+            }
+        }
+        @if let Some(imported) = &view.imported {
+            form.notice.undo method="post" action="/import/undo" role="status" {
+                span { (import_summary(imported)) }
+                @if let Some((first, last)) = imported.span.as_ref().filter(|_| imported.links > 0) {
+                    input type="hidden" name="span_from" value=(first);
+                    input type="hidden" name="span_to" value=(last);
+                    input type="hidden" name="from" value=(from);
+                    button.secondary.small type="submit" { "Undo import" }
+                }
+            }
+        }
     }
+}
+
+/// One or two sentences on what an import did.
+fn import_summary(imported: &Imported) -> String {
+    let mut text = if imported.links == 0 {
+        "Nothing new to import.".to_owned()
+    } else {
+        format!(
+            "Imported {} from OneTab in {}.",
+            count_label(to_i64(imported.links)),
+            plural(to_i64(imported.sessions), "session")
+        )
+    };
+    let not_links = if imported.not_links == 1 {
+        "line that isn't a web link"
+    } else {
+        "lines that aren't web links"
+    };
+    let left_out: Vec<String> = [
+        (imported.on_shelf, "already on the shelf"),
+        (imported.repeats, "repeated in the export"),
+        (imported.not_links, not_links),
+    ]
+    .iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, why)| format!("{n} {why}"))
+    .collect();
+    if let Some((last, rest)) = left_out.split_last() {
+        let list = if rest.is_empty() {
+            last.clone()
+        } else {
+            format!("{} and {last}", rest.join(", "))
+        };
+        text.push_str(&format!(" Left out {list}."));
+    }
+    text
 }
 
 /// Links as they were stashed: one card (session) per stash, newest first.
@@ -378,6 +618,14 @@ fn stash_list(
                                         aria-hidden="true" { (monogram(&domain)) }
                                     span.tab-title { (link.title) }
                                     span.tab-domain { (domain) }
+                                }
+                                form.row-delete method="post" action="/links/delete" {
+                                    input type="hidden" name="from" value=(current.unwrap_or_default());
+                                    input type="hidden" name="link" value=(link.id);
+                                    button.icon-button type="submit" title="Move to Trash"
+                                        aria-label={ "Move " (link.title) " to Trash" } {
+                                        (trash_icon())
+                                    }
                                 }
                             }
                         }
@@ -453,10 +701,15 @@ fn organize(
                         placeholder="papers later" autocomplete="off" aria-label="Stash tags";
                     button.secondary.small type="submit" { "Save" }
                 }
+                div.org-row {
+                    span.org-label { "Delete" }
+                    button.secondary.small.danger type="submit" form=(move_form)
+                        formaction="/links/delete" { "Move ticked links to Trash" }
+                }
                 p.org-hint {
                     "Untick links to leave them here. Tags stay with the session, "
-                    "wherever its links go. You can also drag links onto a folder "
-                    "or another session."
+                    "wherever its links go. You can also drag links onto a folder, "
+                    "another session, or Trash."
                 }
             }
         }
@@ -606,6 +859,26 @@ fn tray_icon() -> Html {
         svg.icon.tray-glyph viewBox="0 0 24 24" aria-hidden="true" {
             path d="M4 13.5 6.3 6.7A2.2 2.2 0 0 1 8.4 5.2h7.2a2.2 2.2 0 0 1 2.1 1.5L20 13.5" {}
             path d="M4 13.5h4.6l1.5 2.4h3.8l1.5-2.4H20v3.8a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 17.3z" {}
+        }
+    }
+}
+
+/// A trash can glyph, outlined.
+/// A tray with an arrow into it, outlined.
+fn import_icon() -> Html {
+    html! {
+        svg.icon.line-glyph viewBox="0 0 24 24" aria-hidden="true" {
+            path d="M12 4.5v9.5M8.3 10.3 12 14l3.7-3.7" {}
+            path d="M4.5 14.5v2.8c0 1.2 1 2.2 2.2 2.2h10.6c1.2 0 2.2-1 2.2-2.2v-2.8" {}
+        }
+    }
+}
+
+fn trash_icon() -> Html {
+    html! {
+        svg.icon.trash-glyph viewBox="0 0 24 24" aria-hidden="true" {
+            path d="M4.5 6.8h15M9.5 6.8V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2v1.6" {}
+            path d="M6.4 6.8l.9 11.6c.1 1 .9 1.6 1.8 1.6h5.8c.9 0 1.7-.6 1.8-1.6l.9-11.6M10.2 10.5v6M13.8 10.5v6" {}
         }
     }
 }

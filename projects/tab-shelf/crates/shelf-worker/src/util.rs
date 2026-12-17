@@ -14,10 +14,32 @@ pub fn now_iso() -> String {
 /// A fresh ULID, with randomness from WebCrypto.
 pub fn new_id() -> Result<String> {
     let mut random = [0u8; RANDOM_BYTES];
-    let crypto: web_sys::Crypto =
-        js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("crypto"))?.unchecked_into();
-    crypto.get_random_values_with_u8_array(&mut random)?;
+    crypto()?.get_random_values_with_u8_array(&mut random)?;
     Ok(id::ulid(now_millis().unsigned_abs(), random))
+}
+
+/// `n` fresh ULIDs. WebCrypto fills at most 64 KiB per call, so even a big
+/// import needs only a few calls.
+pub fn new_ids(n: usize) -> Result<Vec<String>> {
+    const PER_CALL: usize = 65_536 / RANDOM_BYTES;
+    let crypto = crypto()?;
+    let ms = now_millis().unsigned_abs();
+    let mut buffer = vec![0u8; PER_CALL * RANDOM_BYTES];
+    let mut ids = Vec::with_capacity(n);
+    while ids.len() < n {
+        let bytes = &mut buffer[..(n - ids.len()).min(PER_CALL) * RANDOM_BYTES];
+        crypto.get_random_values_with_u8_array(bytes)?;
+        ids.extend(bytes.chunks_exact(RANDOM_BYTES).map(|chunk| {
+            let mut random = [0u8; RANDOM_BYTES];
+            random.copy_from_slice(chunk);
+            id::ulid(ms, random)
+        }));
+    }
+    Ok(ids)
+}
+
+fn crypto() -> Result<web_sys::Crypto> {
+    Ok(js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("crypto"))?.unchecked_into())
 }
 
 /// A text field from a submitted form; missing or non-text counts as empty.
@@ -45,7 +67,8 @@ pub fn iso_days_ago(days: i64) -> String {
     iso_from_millis(now_millis() - days * 86_400_000)
 }
 
-fn now_millis() -> i64 {
+/// The current time in milliseconds since the Unix epoch.
+pub fn now_millis() -> i64 {
     i64::try_from(Date::now().as_millis()).unwrap_or(i64::MAX)
 }
 
