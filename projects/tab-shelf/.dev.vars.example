@@ -1,0 +1,4 @@
+# Copy to .dev.vars (git-ignored) for `npm run dev`.
+# Lets requests to localhost through without Cloudflare Access. Ignored for any
+# other host, and never deployed: wrangler uploads .dev.vars to nowhere.
+DEV_SKIP_ACCESS="1"

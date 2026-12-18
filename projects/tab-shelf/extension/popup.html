@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Shelve tabs</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="popup">
+    <header class="popup-head">
+      <h1>Shelve tabs</h1>
+      <button id="open-shelf" class="link" type="button">Open shelf</button>
+    </header>
+
+    <div class="toolbar">
+      <label class="field">
+        <span>Into</span>
+        <select id="folder" aria-label="Folder">
+          <option value="">Inbox</option>
+        </select>
+      </label>
+      <button id="toggle-all" class="secondary small" type="button">All</button>
+    </div>
+    <label class="field tags-field">
+      <span>Tags</span>
+      <input id="tags" type="text" placeholder="Optional, for the whole stash" autocomplete="off" />
+    </label>
+
+    <ul id="tabs" class="tab-list" aria-label="Tabs in this window"></ul>
+    <p class="keys">j k move · x toggle · f folder · t tags · ⏎ shelve · ⇧⏎ shelve &amp; close</p>
+
+    <p id="status" class="status" role="status" hidden></p>
+
+    <footer class="popup-foot">
+      <button id="settings" class="link" type="button">Settings</button>
+      <span class="spacer"></span>
+      <button id="shelve-close" class="secondary" type="button" disabled>Shelve &amp; close</button>
+      <button id="shelve" class="primary" type="button" disabled>Shelve</button>
+    </footer>
+
+    <script type="module" src="dist/popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+# Build output and local state
+/target/
+/build/
+/crates/shelf-worker/build/
+/node_modules/
+/.wrangler/
+# Local secrets for `wrangler dev`; copy from .dev.vars.example
+/.dev.vars
+# Written by tools/remote.mjs with the deployed database's id
+/wrangler.deploy.toml
+/extension/dist/
+/extension/firefox/

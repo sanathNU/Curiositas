@@ -1,0 +1,25 @@
+# Tab Shelf Worker. Setup steps: DEPLOY.md.
+name = "tab-shelf"
+main = "crates/shelf-worker/build/worker/shim.mjs"
+compatibility_date = "2026-11-01"
+
+# Reached only at tab-shelf.<account>.workers.dev, with Access switched on
+# for it. Preview URLs stay off so there is no address outside Access.
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "worker-build --release crates/shelf-worker"
+watch_dir = ["crates/shelf-core/src", "crates/shelf-worker/src", "crates/shelf-worker/assets"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tab-shelf"
+# Leave the placeholder: local development runs on it, and `npm run deploy`
+# (tools/remote.mjs) looks the real id up by name, so no account's id is
+# committed.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# ACCESS_TEAM_DOMAIN, ACCESS_AUD and OWNER_EMAIL are Worker secrets
+# (`wrangler secret put`), so nothing account-specific is committed.

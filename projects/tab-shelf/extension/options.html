@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Tab Shelf settings</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body class="options">
+    <main>
+      <h1>Tab Shelf</h1>
+      <p class="lead">Where to stash, and how to get past Cloudflare Access.</p>
+
+      <form id="form" class="group-list">
+        <label class="row-field">
+          <span>Shelf address</span>
+          <input id="serverUrl" type="url" required placeholder="https://tab-shelf.example.workers.dev" />
+        </label>
+        <label class="row-field">
+          <span>Access client ID</span>
+          <input id="clientId" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty on localhost" />
+        </label>
+        <label class="row-field">
+          <span>Access client secret</span>
+          <input id="clientSecret" type="password" autocomplete="off" placeholder="Leave empty on localhost" />
+        </label>
+        <label class="row-field">
+          <span>Device label</span>
+          <input id="device" type="text" maxlength="40" placeholder="chrome" />
+        </label>
+        <label class="row-field column">
+          <span>Never stash (one site per line)</span>
+          <textarea id="neverStash" rows="5" spellcheck="false" placeholder="mail.example.com&#10;calendar.example.com"></textarea>
+        </label>
+      </form>
+
+      <div class="actions">
+        <button id="test" class="secondary" type="button">Test connection</button>
+        <button id="save" class="primary" type="button">Save</button>
+      </div>
+      <p id="status" class="status" role="status" hidden></p>
+
+      <p class="footnote">
+        Settings stay on this computer (chrome.storage.local) and are never synced. The client
+        secret is readable by anyone using this browser profile; revoke the service token in
+        Cloudflare if it leaks.
+      </p>
+    </main>
+    <script type="module" src="dist/options.js"></script>
+  </body>
+</html>
